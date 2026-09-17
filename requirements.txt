@@ -1,0 +1,9 @@
+# Core (Математичне ядро)
+numpy==1.26.4
+pandas==2.2.1
+Faker==24.0.0
+
+# Backend API (Django)
+Django==5.0.3
+djangorestframework==3.14.0
+psycopg2-binary==2.9.9

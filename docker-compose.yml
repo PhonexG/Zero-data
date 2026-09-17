@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: zerodata_db
+    environment:
+      POSTGRES_DB: zerodata_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  api:
+    build: .
+    container_name: zerodata_api
+    command: >
+      bash -c "python manage.py migrate && 
+               python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/app
+      - ./output:/app/output
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DB_NAME=zerodata_db
+      - DB_USER=postgres
+      - DB_PASSWORD=password
+      - DB_HOST=db
+      - DB_PORT=5432
+
+volumes:
+  postgres_data:
