@@ -1,0 +1,51 @@
+{
+  "table_name": "clients",
+  "rows_count": 10000,
+
+  "fields": [
+    {
+      "name": "id",
+      "type": "uuid",
+      "generator": "unique_id"
+    },
+
+    {
+      "name": "full_name",
+      "type": "string",
+      "generator": "random_name_dict"
+    },
+
+    {
+      "name": "age",
+      "type": "integer",
+      "generator": "normal_distribution",
+      "params": {
+        "mean": 35,
+        "std_dev": 10,
+        "min": 18,
+        "max": 80
+      }
+    },
+
+    {
+      "name": "gender",
+      "type": "string",
+      "generator": "weighted_choice",
+      "params": {
+        "Male": 0.48,
+        "Female": 0.52
+      }
+    },
+
+    {
+      "name": "balance_usd",
+      "type": "decimal",
+      "generator": "normal_distribution",
+      "params": {
+        "mean": 5000.0,
+        "std_dev": 2500.0,
+        "min": 0.0
+      }
+    }
+  ]
+}
