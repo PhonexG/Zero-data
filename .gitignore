@@ -8,6 +8,7 @@ env/
 # IDE
 .idea/
 .vscode/
+db.sqlite3
 
 # Згенеровані дані
 output/
