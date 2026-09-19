@@ -1,6 +1,6 @@
 {
-  "table_name": "clients",
-  "rows_count": 10000,
+  "table_name": "data",
+  "rows_count": 100000,
 
   "fields": [
     {

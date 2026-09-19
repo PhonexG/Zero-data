@@ -179,23 +179,18 @@ class DataGenerator:
                 f"Generator '{generator_name}' not supported for field '{field.get('name')}'."
             )
 
-    def generate_dataset(self) -> tuple[str, pd.DataFrame]:
-        table_name = self.config.get("table_name", "data")
-        rows_count = int(self.config.get("rows_count", 1000))
+    def generate_chunk(self, chunk_size: int) -> pd.DataFrame:
         fields = self.config.get("fields", [])
-
         data = {}
         for field in fields:
             field_name = field.get("name")
-            if not field_name:
-                continue
-            data[field_name] = self.generate_field(field, rows_count)
+            if field_name:
+                data[field_name] = self.generate_field(field, chunk_size)
+        return pd.DataFrame(data)
 
-        df = pd.DataFrame(data)
-        return table_name, df
-
-    def save(self, output_dir: Path | str | None = None) -> Path:
-        table_name, df = self.generate_dataset()
+    def save(self, output_dir: Path | str | None = None, chunk_size: int = 50000) -> Path:
+        table_name = self.config.get("table_name", "data")
+        total_rows = int(self.config.get("rows_count", 10000))
 
         if output_dir:
             out_dir = Path(output_dir)
@@ -206,7 +201,20 @@ class DataGenerator:
         out_dir.mkdir(parents=True, exist_ok=True)
         output_file = out_dir / f"{table_name}.csv"
 
-        df.to_csv(output_file, index=False)
+        if output_file.exists():
+            output_file.unlink()
+
+        rows_generated = 0
+        is_first_chunk = True
+
+        while rows_generated < total_rows:
+            current_chunk_size = min(chunk_size, total_rows - rows_generated)
+            df = self.generate_chunk(current_chunk_size)
+            df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
+
+            rows_generated += current_chunk_size
+            is_first_chunk = False
+
         return output_file
 
 
