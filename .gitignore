@@ -10,6 +10,9 @@ env/
 .vscode/
 db.sqlite3
 
-# Згенеровані дані
+# Generated data
 output/
 *.csv
+
+# Documentation & Logs
+*.md
