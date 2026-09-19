@@ -1,0 +1,70 @@
+{
+  "domain": "healthcare",
+  "title": "Clinical Patient Records & Appointments",
+  "description": "Patient demographics, biometrics (correlated blood pressure and BMI), and clinic appointment scheduling.",
+  "keywords": ["health", "medical", "clinic", "hospital", "patient", "doctor", "appointments", "vitals", "biometrics"],
+  "tables": [
+    {
+      "name": "patients",
+      "rows_count": 1000,
+      "correlations": [
+        { "field1": "systolic_bp", "field2": "diastolic_bp", "coefficient": 0.78 },
+        { "field1": "age", "field2": "systolic_bp", "coefficient": 0.40 }
+      ],
+      "fields": [
+        { "name": "patient_id", "type": "uuid", "generator": "unique_id", "primary_key": true },
+        { "name": "full_name", "type": "string", "generator": "random_name_dict" },
+        {
+          "name": "age",
+          "type": "integer",
+          "generator": "normal_distribution",
+          "params": { "mean": 48, "std_dev": 16, "min": 18, "max": 90 }
+        },
+        {
+          "name": "bmi",
+          "type": "decimal",
+          "generator": "normal_distribution",
+          "params": { "mean": 26.5, "std_dev": 4.5, "precision": 1, "min": 15.0, "max": 50.0 }
+        },
+        {
+          "name": "systolic_bp",
+          "type": "integer",
+          "generator": "normal_distribution",
+          "params": { "mean": 122, "std_dev": 15, "min": 85, "max": 200 }
+        },
+        {
+          "name": "diastolic_bp",
+          "type": "integer",
+          "generator": "normal_distribution",
+          "params": { "mean": 80, "std_dev": 10, "min": 50, "max": 130 }
+        }
+      ]
+    },
+    {
+      "name": "appointments",
+      "rows_count": 3500,
+      "fields": [
+        { "name": "appointment_id", "type": "uuid", "generator": "unique_id", "primary_key": true },
+        {
+          "name": "patient_id",
+          "type": "uuid",
+          "generator": "foreign_key",
+          "params": { "parent_table": "patients", "parent_field": "patient_id", "distribution": "power_law" }
+        },
+        {
+          "name": "wait_time_minutes",
+          "type": "integer",
+          "generator": "exponential_distribution",
+          "params": { "scale": 18.0, "min": 0 },
+          "edge_cases": { "outlier_probability": 0.02, "outlier_min": 90, "outlier_max": 240 }
+        },
+        {
+          "name": "department",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": { "General": 0.40, "Cardiology": 0.20, "Orthopedics": 0.15, "Dermatology": 0.15, "Neurology": 0.10 }
+        }
+      ]
+    }
+  ]
+}

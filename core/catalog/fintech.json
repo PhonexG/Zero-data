@@ -1,0 +1,89 @@
+{
+  "domain": "fintech",
+  "title": "FinTech Banking & Transaction System",
+  "description": "Relational banking schema with customer demographics, accounts, and financial transactions with fraud anomaly spikes.",
+  "keywords": ["finance", "banking", "money", "transactions", "fraud", "accounts", "cards", "payments"],
+  "tables": [
+    {
+      "name": "customers",
+      "rows_count": 1000,
+      "correlations": [
+        { "field1": "age", "field2": "credit_score", "coefficient": 0.45 }
+      ],
+      "fields": [
+        { "name": "customer_id", "type": "uuid", "generator": "unique_id", "primary_key": true },
+        { "name": "full_name", "type": "string", "generator": "random_name_dict" },
+        {
+          "name": "age",
+          "type": "integer",
+          "generator": "normal_distribution",
+          "params": { "mean": 38, "std_dev": 12, "min": 18, "max": 80 }
+        },
+        {
+          "name": "credit_score",
+          "type": "integer",
+          "generator": "normal_distribution",
+          "params": { "mean": 680, "std_dev": 75, "min": 300, "max": 850 }
+        },
+        {
+          "name": "risk_tier",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": { "Low": 0.60, "Medium": 0.30, "High": 0.10 }
+        }
+      ]
+    },
+    {
+      "name": "accounts",
+      "rows_count": 1500,
+      "fields": [
+        { "name": "account_id", "type": "uuid", "generator": "unique_id", "primary_key": true },
+        {
+          "name": "customer_id",
+          "type": "uuid",
+          "generator": "foreign_key",
+          "params": { "parent_table": "customers", "parent_field": "customer_id", "distribution": "power_law" }
+        },
+        {
+          "name": "account_type",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": { "Checking": 0.65, "Savings": 0.30, "Investment": 0.05 }
+        },
+        {
+          "name": "balance_usd",
+          "type": "decimal",
+          "generator": "lognormal_distribution",
+          "params": { "mean": 8.5, "std_dev": 1.2, "precision": 2, "min": 0.0 },
+          "edge_cases": { "null_probability": 0.01, "outlier_probability": 0.02, "outlier_min": 500000.0, "outlier_max": 2000000.0 }
+        }
+      ]
+    },
+    {
+      "name": "transactions",
+      "rows_count": 10000,
+      "fields": [
+        { "name": "transaction_id", "type": "uuid", "generator": "unique_id", "primary_key": true },
+        {
+          "name": "account_id",
+          "type": "uuid",
+          "generator": "foreign_key",
+          "params": { "parent_table": "accounts", "parent_field": "account_id", "distribution": "power_law" }
+        },
+        {
+          "name": "amount_usd",
+          "type": "decimal",
+          "generator": "exponential_distribution",
+          "params": { "scale": 85.0, "precision": 2, "min": 1.0 },
+          "edge_cases": { "outlier_probability": 0.01, "outlier_min": 10000.0, "outlier_max": 50000.0 }
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": { "Completed": 0.94, "Pending": 0.04, "Declined": 0.02 }
+        }
+      ]
+    }
+  ]
+}

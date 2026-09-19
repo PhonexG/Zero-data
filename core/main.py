@@ -1,3 +1,13 @@
+"""
+Zero Data Generator: Core Mathematical Engine & CLI.
+Vectorized data generator supporting multi-table DAGs, correlations, and anomalies.
+
+Notes:
+[1] Streams chunks to CSV in append mode to keep RAM usage constant.
+[2] Enforces referential integrity by caching parent PKs in memory.
+[3] Samples null and outlier masks on orthogonal index subsets.
+"""
+
 import argparse
 import json
 from pathlib import Path
@@ -5,6 +15,21 @@ import sys
 import uuid
 import numpy as np
 import pandas as pd
+
+try:
+    from core.relations import DependencyResolver, PrimaryKeyRegistry
+    from core.distributions import DistributionSampler
+    from core.correlations import CopulaEngine
+    from core.rag import RecipeRetriever
+    from core.schema import SchemaValidator
+    from core.ai_operator import AIOperator
+except ImportError:
+    from relations import DependencyResolver, PrimaryKeyRegistry
+    from distributions import DistributionSampler
+    from correlations import CopulaEngine
+    from rag import RecipeRetriever
+    from schema import SchemaValidator
+    from ai_operator import AIOperator
 
 try:
     from faker import Faker
@@ -57,9 +82,23 @@ DEFAULT_LAST_NAMES = [
 
 
 class DataGenerator:
-    def __init__(self, config_path: Path | str | None = None):
-        self.config_path = self._resolve_config_path(config_path)
-        self.config = self._load_config()
+    """Core generator executing math sampling, DAG resolution, and disk streaming."""
+
+    def __init__(
+        self,
+        config: dict | None = None,
+        config_path: Path | str | None = None,
+    ):
+        if config is not None:
+            self.config = config
+            self.config_path = None
+        else:
+            self.config_path = self._resolve_config_path(config_path)
+            self.config = self._load_config()
+
+        SchemaValidator.assert_valid(self.config)
+        self.tables = self._normalize_tables(self.config)
+        self.registry = PrimaryKeyRegistry()
 
     @staticmethod
     def _resolve_config_path(custom_path: Path | str | None) -> Path:
@@ -86,6 +125,22 @@ class DataGenerator:
             return json.load(f)
 
     @staticmethod
+    def _normalize_tables(config: dict) -> list[dict]:
+        """Orders tables using DAG topological sort [2]."""
+        if "tables" in config and isinstance(config["tables"], list):
+            tables = config["tables"]
+        else:
+            tables = [
+                {
+                    "name": config.get("table_name", "data"),
+                    "rows_count": int(config.get("rows_count", 10000)),
+                    "fields": config.get("fields", []),
+                    "correlations": config.get("correlations"),
+                }
+            ]
+        return DependencyResolver.resolve_order(tables)
+
+    @staticmethod
     def generate_uuid(rows_count: int) -> list[str]:
         return [str(uuid.uuid4()) for _ in range(rows_count)]
 
@@ -102,38 +157,6 @@ class DataGenerator:
         firsts = np.random.choice(first_names, size=rows_count)
         lasts = np.random.choice(last_names, size=rows_count)
         return np.char.add(np.char.add(firsts, " "), lasts)
-
-    @staticmethod
-    def generate_normal_distribution(
-        rows_count: int,
-        field_type: str,
-        params: dict | None = None,
-    ) -> np.ndarray:
-        params = params or {}
-        mean = float(params.get("mean", 0.0))
-        std_dev = float(params.get("std_dev", 1.0))
-        min_val = params.get("min")
-        max_val = params.get("max")
-
-        values = np.random.normal(loc=mean, scale=std_dev, size=rows_count)
-
-        if min_val is not None:
-            values = np.maximum(values, float(min_val))
-        if max_val is not None:
-            values = np.minimum(values, float(max_val))
-
-        if field_type == "integer":
-            return np.round(values).astype(int)
-        elif field_type == "decimal":
-            precision = int(params.get("precision", 2))
-            return np.round(values, precision)
-        elif field_type == "float":
-            precision = params.get("precision")
-            if precision is not None:
-                return np.round(values, int(precision))
-            return values
-
-        return values
 
     @staticmethod
     def generate_weighted_choice(rows_count: int, params: dict | None = None) -> np.ndarray:
@@ -158,6 +181,31 @@ class DataGenerator:
         provider = params.get("provider", "name")
         func = getattr(_FAKER_INSTANCE, provider, _FAKER_INSTANCE.name)
         return [func() for _ in range(rows_count)]
+
+    def generate_foreign_key(
+        self,
+        rows_count: int,
+        params: dict | None = None,
+    ) -> np.ndarray:
+        """Samples foreign keys referencing parent table primary keys [2]."""
+        params = params or {}
+        parent_table = params.get("parent_table")
+        parent_field = params.get("parent_field", "id")
+        distribution = params.get("distribution", "uniform")
+        unique = bool(params.get("unique", False))
+        dist_params = params.get("distribution_params", {})
+
+        if not parent_table:
+            raise ValueError("foreign_key generator requires 'parent_table' parameter.")
+
+        return self.registry.sample_keys(
+            parent_table=parent_table,
+            parent_field=parent_field,
+            count=rows_count,
+            distribution=distribution,
+            unique=unique,
+            distribution_params=dist_params,
+        )
 
     @staticmethod
     def _generate_numeric_outliers(
@@ -229,6 +277,7 @@ class DataGenerator:
         field: dict,
         rows_count: int,
     ) -> pd.Series:
+        """Injects nulls and numerical outliers on orthogonal masks [3]."""
         edge_cases = field.get("edge_cases") or {}
         null_prob = float(edge_cases.get("null_probability", 0.0) or 0.0)
         outlier_prob = float(edge_cases.get("outlier_probability", 0.0) or 0.0)
@@ -247,12 +296,14 @@ class DataGenerator:
                 return pd.Series(data, dtype="int64")
             return pd.Series(data)
 
+        # Sample nulls mask
         null_mask = (
             np.random.random(size=rows_count) < null_prob
             if null_prob > 0.0
             else np.zeros(rows_count, dtype=bool)
         )
 
+        # Sample outliers mask on non-null rows [3]
         if is_numeric and outlier_prob > 0.0:
             eligible_indices = np.where(~null_mask)[0]
             if len(eligible_indices) > 0:
@@ -272,6 +323,7 @@ class DataGenerator:
                     data = data.copy()
                     data[outlier_indices] = outliers
 
+        # Apply nulls using nullable types (Int64 avoids int -> float cast)
         if null_prob > 0.0:
             if field_type == "integer":
                 series = pd.Series(data, dtype="Int64")
@@ -288,7 +340,12 @@ class DataGenerator:
             return pd.Series(data, dtype="int64")
         return pd.Series(data)
 
-    def generate_field(self, field: dict, rows_count: int) -> pd.Series:
+    def generate_field(
+        self,
+        field: dict,
+        rows_count: int,
+        u: np.ndarray | None = None,
+    ) -> pd.Series:
         generator_name = field.get("generator")
         field_type = field.get("type", "string")
         params = field.get("params", {})
@@ -298,11 +355,23 @@ class DataGenerator:
         elif generator_name == "random_name_dict":
             data = self.generate_random_name_dict(rows_count, params)
         elif generator_name == "normal_distribution":
-            data = self.generate_normal_distribution(rows_count, field_type, params)
+            data = DistributionSampler.normal(rows_count, field_type, params, u=u)
+        elif generator_name == "uniform_distribution":
+            data = DistributionSampler.uniform(rows_count, field_type, params, u=u)
+        elif generator_name == "lognormal_distribution":
+            data = DistributionSampler.lognormal(rows_count, field_type, params, u=u)
+        elif generator_name == "exponential_distribution":
+            data = DistributionSampler.exponential(rows_count, field_type, params, u=u)
+        elif generator_name == "poisson_distribution":
+            data = DistributionSampler.poisson(rows_count, field_type, params, u=u)
+        elif generator_name == "beta_distribution":
+            data = DistributionSampler.beta(rows_count, field_type, params, u=u)
         elif generator_name == "weighted_choice":
             data = self.generate_weighted_choice(rows_count, params)
         elif generator_name == "faker":
             data = self.generate_faker_data(rows_count, params)
+        elif generator_name == "foreign_key":
+            data = self.generate_foreign_key(rows_count, params)
         else:
             raise NotImplementedError(
                 f"Generator '{generator_name}' not supported for field '{field.get('name')}'."
@@ -310,24 +379,43 @@ class DataGenerator:
 
         return self.apply_edge_cases(data, field, rows_count)
 
-    def generate_chunk(self, chunk_size: int) -> pd.DataFrame:
-        fields = self.config.get("fields", [])
+    def generate_chunk(self, table: dict, chunk_size: int) -> pd.DataFrame:
+        table_name = table.get("name", "data")
+        fields = table.get("fields", [])
+        correlations_config = table.get("correlations") or self.config.get("correlations")
+        available_field_names = [f.get("name") for f in fields if f.get("name")]
+
+        marginals = CopulaEngine.generate_correlated_marginals(
+            rows_count=chunk_size,
+            correlations_config=correlations_config,
+            available_fields=available_field_names,
+        )
+
         data = {}
         for field in fields:
             field_name = field.get("name")
-            if field_name:
-                data[field_name] = self.generate_field(field, chunk_size)
+            if not field_name:
+                continue
+            u = marginals.get(field_name)
+            series = self.generate_field(field, chunk_size, u=u)
+            data[field_name] = series
+
+            is_primary = field.get("primary_key") or (
+                field.get("generator") == "unique_id" and "primary_key" not in field
+            )
+            if is_primary:
+                self.registry.register_keys(table_name, field_name, series.values)
+
         return pd.DataFrame(data)
 
     def generate_dataset(self) -> tuple[str, pd.DataFrame]:
-        table_name = self.config.get("table_name", "data")
-        total_rows = int(self.config.get("rows_count", 1000))
-        return table_name, self.generate_chunk(total_rows)
+        first_table = self.tables[0]
+        table_name = first_table.get("name", "data")
+        total_rows = int(first_table.get("rows_count", 1000))
+        return table_name, self.generate_chunk(first_table, total_rows)
 
-    def save(self, output_dir: Path | str | None = None, chunk_size: int = 50000) -> Path:
-        table_name = self.config.get("table_name", "data")
-        total_rows = int(self.config.get("rows_count", 10000))
-
+    def save(self, output_dir: Path | str | None = None, chunk_size: int = 50000) -> list[Path]:
+        """Streams tables to CSV in chunks [1]."""
         if output_dir:
             out_dir = Path(output_dir)
         else:
@@ -335,30 +423,42 @@ class DataGenerator:
             out_dir = project_root / "output"
 
         out_dir.mkdir(parents=True, exist_ok=True)
-        output_file = out_dir / f"{table_name}.csv"
+        saved_files = []
 
-        if output_file.exists():
-            output_file.unlink()
+        for table in self.tables:
+            table_name = table.get("name", "data")
+            total_rows = int(table.get("rows_count", 10000))
+            output_file = out_dir / f"{table_name}.csv"
 
-        rows_generated = 0
-        is_first_chunk = True
+            if output_file.exists():
+                output_file.unlink()
 
-        while rows_generated < total_rows:
-            current_chunk_size = min(chunk_size, total_rows - rows_generated)
-            df = self.generate_chunk(current_chunk_size)
-            df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
+            rows_generated = 0
+            is_first_chunk = True
 
-            rows_generated += current_chunk_size
-            is_first_chunk = False
+            while rows_generated < total_rows:
+                current_chunk_size = min(chunk_size, total_rows - rows_generated)
+                df = self.generate_chunk(table, current_chunk_size)
+                df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
 
-        return output_file
+                rows_generated += current_chunk_size
+                is_first_chunk = False
+
+            saved_files.append(output_file)
+
+        return saved_files
 
 
-def run(config_path: Path | str | None = None, output_dir: Path | str | None = None) -> Path:
-    generator = DataGenerator(config_path=config_path)
-    output_file = generator.save(output_dir=output_dir)
-    print(f"Generated {generator.config.get('rows_count', 0)} rows -> {output_file}")
-    return output_file
+def run(
+    config: dict | None = None,
+    config_path: Path | str | None = None,
+    output_dir: Path | str | None = None,
+) -> list[Path]:
+    generator = DataGenerator(config=config, config_path=config_path)
+    output_files = generator.save(output_dir=output_dir)
+    for table, file_path in zip(generator.tables, output_files):
+        print(f"Generated {table.get('rows_count', 0)} rows -> {file_path}")
+    return output_files
 
 
 def generate_mvp_data():
@@ -369,10 +469,46 @@ def main():
     parser = argparse.ArgumentParser(description="Zero Data Generator")
     parser.add_argument("config", nargs="?", default=None, help="Path to config JSON")
     parser.add_argument("-o", "--output-dir", default=None, help="Output directory")
+    parser.add_argument("--recipe", default=None, help="Run directly from domain recipe")
+    parser.add_argument("--search", default=None, help="Search domain recipes using RAG retriever")
+    parser.add_argument("--list-recipes", action="store_true", help="List all available domain recipes")
+    parser.add_argument("--prompt", default=None, help="Natural language prompt for AI Operator")
+    parser.add_argument("--dry-run", action="store_true", help="Output generated config without writing CSVs")
 
     args = parser.parse_args()
+
+    retriever = RecipeRetriever()
+
+    if args.list_recipes:
+        print("Available Domain Recipes:")
+        for r in retriever.list_domains():
+            print(f"  - {r['domain']}: {r['title']} ({r['tables_count']} tables) - {r['description']}")
+        return
+
+    if args.search:
+        matches = retriever.search(args.search, top_k=3)
+        print(f"RAG search results for: '{args.search}'")
+        for recipe, score in matches:
+            print(f"  [{score:.3f}] {recipe.get('domain')} - {recipe.get('title')}: {recipe.get('description')}")
+        return
+
+    config_dict = None
+
+    if args.prompt:
+        operator = AIOperator(retriever=retriever)
+        config_dict = operator.generate_config(args.prompt)
+        if args.dry_run:
+            print(json.dumps(config_dict, indent=2))
+            return
+
+    elif args.recipe:
+        config_dict = retriever.get_recipe(args.recipe)
+        if not config_dict:
+            print(f"Recipe '{args.recipe}' not found.", file=sys.stderr)
+            sys.exit(1)
+
     try:
-        run(config_path=args.config, output_dir=args.output_dir)
+        run(config=config_dict, config_path=args.config, output_dir=args.output_dir)
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
