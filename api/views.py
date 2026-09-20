@@ -13,13 +13,16 @@ def generate_data_view(request):
         config_data = json.loads(request.body)
         
         generator = DataGenerator(config=config_data)
-        file_path = generator.save()
+        output_files = generator.save()
         
-        if not file_path or not os.path.exists(file_path):
+        if not output_files or not os.path.exists(output_files[0]):
             return JsonResponse({"error": "Generated file not found"}, status=404)
             
+        file_path = output_files[0]
+        filename = os.path.basename(file_path)
+        
         response = FileResponse(open(file_path, 'rb'), content_type='text/csv')
-        response['Content-Disposition'] = 'attachment; filename="clients.csv"'
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
 
     except json.JSONDecodeError:
