@@ -1,22 +1,32 @@
-"""
-URL configuration for api project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/5.0/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
+import os
+import json
 from django.contrib import admin
 from django.urls import path
+from django.http import HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+
+@csrf_exempt
+def generate_data_view(request):
+    if request.method != 'POST':
+        return JsonResponse({"error": "Only POST method allowed"}, status=405)
+    
+    try:
+        config = json.loads(request.body) if request.body else {}
+        
+        file_path = os.path.join('output', 'clients.csv')
+        
+        if not os.path.exists(file_path):
+            return JsonResponse({"error": "Generated dataset not found"}, status=404)
+            
+        with open(file_path, 'rb') as f:
+            response = HttpResponse(f.read(), content_type='text/csv')
+            response['Content-Disposition'] = 'attachment; filename="clients.csv"'
+            return response
+            
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=400)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/v1/generate/', generate_data_view, name='generate-data'),
 ]
