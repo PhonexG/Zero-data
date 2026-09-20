@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Генератор даних</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Конструктор схеми даних</h1>
+
+  <!-- Базові параметри -->
+  <div>
+    <label>Назва таблиці: </label>
+    <input type="text" id="tableName" value="clients">
+  </div>
+  <div>
+    <label>Кількість рядків: </label>
+    <input type="number" id="rowCount" value="100">
+  </div>
+
+  <hr>
+
+  <!-- Нові поля тута-->
+  <h3>Поля таблиці:</h3>
+  <div id="fieldsContainer"></div>
+
+  <button type="button" id="addFieldBtn">+ Додати поле</button>
+  <br><br>
+  <button type="button" id="generateBtn" style="background-color: green; color: white; padding: 10px 20px;">Згенерувати CSV</button>
+
+  <script src="app.js"></script>
+</body>
+</html>
