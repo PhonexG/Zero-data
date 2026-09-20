@@ -2,6 +2,7 @@ import json
 import os
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+from core.main import DataGenerator
 
 @csrf_exempt
 def generate_data_view(request):
@@ -11,9 +12,10 @@ def generate_data_view(request):
     try:
         config_data = json.loads(request.body)
         
-        file_path = os.path.join('output', 'clients.csv')
+        generator = DataGenerator(config=config_data)
+        file_path = generator.save()
         
-        if not os.path.exists(file_path):
+        if not file_path or not os.path.exists(file_path):
             return JsonResponse({"error": "Generated file not found"}, status=404)
             
         with open(file_path, 'rb') as f:
