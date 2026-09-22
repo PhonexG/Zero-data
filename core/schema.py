@@ -31,7 +31,6 @@ VALID_GENERATORS = {
     "poisson_distribution",
     "beta_distribution",
     "weighted_choice",
-    "faker",
     "foreign_key",
 }
 
