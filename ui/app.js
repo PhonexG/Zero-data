@@ -110,7 +110,7 @@ generateBtn.addEventListener('click', async () => {
 
   // 10 ...і POST запит на бекенд
   try {
-    const response = await fetch('http://localhost:8000/api/v1/generate/', {
+    const response = await fetch('http://localhost:8000/v1/generate/', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

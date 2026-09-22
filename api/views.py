@@ -3,6 +3,15 @@ import os
 from django.http import FileResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from core.main import DataGenerator
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+def index_view(request):
+    return FileResponse(
+        open(BASE_DIR / "ui" / "index.html", "rb"),
+        content_type="text/html",
+    )
 
 @csrf_exempt
 def generate_data_view(request):
