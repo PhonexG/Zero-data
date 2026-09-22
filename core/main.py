@@ -31,12 +31,6 @@ except ImportError:
     from schema import SchemaValidator
     from ai_operator import AIOperator
 
-try:
-    from faker import Faker
-    _FAKER_INSTANCE = Faker()
-except ImportError:
-    _FAKER_INSTANCE = None
-
 DEFAULT_FIRST_NAMES = [
     "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda", "Arthur", "Alice",
     "Benjamin", "Barbara", "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda",
@@ -172,15 +166,6 @@ class DataGenerator:
 
         probabilities = raw_weights / total_weight
         return np.random.choice(options, size=rows_count, p=probabilities)
-
-    @staticmethod
-    def generate_faker_data(rows_count: int, params: dict | None = None) -> list:
-        if _FAKER_INSTANCE is None:
-            raise ImportError("Package 'faker' is not installed.")
-        params = params or {}
-        provider = params.get("provider", "name")
-        func = getattr(_FAKER_INSTANCE, provider, _FAKER_INSTANCE.name)
-        return [func() for _ in range(rows_count)]
 
     def generate_foreign_key(
         self,
@@ -368,8 +353,6 @@ class DataGenerator:
             data = DistributionSampler.beta(rows_count, field_type, params, u=u)
         elif generator_name == "weighted_choice":
             data = self.generate_weighted_choice(rows_count, params)
-        elif generator_name == "faker":
-            data = self.generate_faker_data(rows_count, params)
         elif generator_name == "foreign_key":
             data = self.generate_foreign_key(rows_count, params)
         else:
