@@ -36,8 +36,13 @@ class CopulaEngine:
         if isinstance(correlations_config, dict) and "matrix" in correlations_config:
             fields = correlations_config.get("fields", [])
             raw_matrix = np.array(correlations_config.get("matrix"), dtype=float)
-            if len(fields) != raw_matrix.shape[0] or raw_matrix.shape[0] != raw_matrix.shape[1]:
-                raise ValueError("Correlation matrix dimensions must match number of specified fields.")
+            if (
+                len(fields) != raw_matrix.shape[0]
+                or raw_matrix.shape[0] != raw_matrix.shape[1]
+            ):
+                raise ValueError(
+                    "Correlation matrix dimensions must match number of specified fields."
+                )
             corr_matrix = ensure_positive_definite(raw_matrix)
             return fields, corr_matrix
 
@@ -87,7 +92,9 @@ class CopulaEngine:
         if not correlations_config:
             return {}
 
-        fields, corr_matrix = cls.parse_correlation_structure(correlations_config, available_fields)
+        fields, corr_matrix = cls.parse_correlation_structure(
+            correlations_config, available_fields
+        )
         if len(fields) < 2:
             return {}
 
