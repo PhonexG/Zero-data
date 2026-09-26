@@ -11,7 +11,6 @@ Notes:
 import copy
 import json
 import os
-from pathlib import Path
 import re
 from typing import Any
 import urllib.error
@@ -48,11 +47,7 @@ class AIOperator:
             or os.environ.get("OPENAI_MODEL")
             or "qwen2.5-coder:7b"
         )
-        self.api_key = (
-            api_key
-            or os.environ.get("OPENAI_API_KEY")
-            or "ollama"
-        )
+        self.api_key = api_key or os.environ.get("OPENAI_API_KEY") or "ollama"
 
     @staticmethod
     def _clean_json(text: str) -> dict[str, Any]:
@@ -67,7 +62,9 @@ class AIOperator:
 
         return json.loads(candidate)
 
-    def _call_llm(self, messages: list[dict[str, str]], temperature: float = 0.1) -> str:
+    def _call_llm(
+        self, messages: list[dict[str, str]], temperature: float = 0.1
+    ) -> str:
         """Sends chat completion request to configured LLM endpoint [1]."""
         url = f"{self.base_url.rstrip('/')}/chat/completions"
         payload = {
@@ -91,7 +88,9 @@ class AIOperator:
             data = json.loads(resp.read().decode("utf-8"))
             return data["choices"][0]["message"]["content"]
 
-    def _adapt_template_heuristically(self, prompt: str, base_recipe: dict[str, Any]) -> dict[str, Any]:
+    def _adapt_template_heuristically(
+        self, prompt: str, base_recipe: dict[str, Any]
+    ) -> dict[str, Any]:
         """Adjusts rows count and anomaly probabilities on recipe when offline [3]."""
         recipe = copy.deepcopy(base_recipe)
 
@@ -103,16 +102,25 @@ class AIOperator:
                 if i == 0:
                     table["rows_count"] = target_rows
                 else:
-                    ratio = table.get("rows_count", 1000) / max(1, recipe["tables"][0].get("rows_count", 1000))
+                    ratio = table.get("rows_count", 1000) / max(
+                        1, recipe["tables"][0].get("rows_count", 1000)
+                    )
                     table["rows_count"] = max(10, int(target_rows * ratio))
 
         # Detect anomaly probabilities (e.g., "5% outliers", "2% fraud")
-        pct_matches = re.findall(r"(\d+(?:\.\d+)?)\s*%\s*(?:fraud|outlier|extreme|null|missing|error)", prompt, re.I)
+        pct_matches = re.findall(
+            r"(\d+(?:\.\d+)?)\s*%\s*(?:fraud|outlier|extreme|null|missing|error)",
+            prompt,
+            re.I,
+        )
         if pct_matches:
             prob = min(1.0, float(pct_matches[0]) / 100.0)
             for table in recipe.get("tables", []):
                 for field in table.get("fields", []):
-                    if field.get("type") in ("decimal", "float", "integer") and field.get("generator") != "unique_id":
+                    if (
+                        field.get("type") in ("decimal", "float", "integer")
+                        and field.get("generator") != "unique_id"
+                    ):
                         edge_cases = field.setdefault("edge_cases", {})
                         if "outlier" in prompt.lower() or "fraud" in prompt.lower():
                             edge_cases["outlier_probability"] = prob
@@ -162,7 +170,7 @@ class AIOperator:
 
                 # Feedback schema errors to model for revision
                 correction_prompt = (
-                    f"Your generated JSON had schema validation errors:\n"
+                    "Your generated JSON had schema validation errors:\n"
                     + "\n".join(f"- {e}" for e in errors)
                     + "\nPlease correct the configuration and return the valid JSON ONLY."
                 )
@@ -180,4 +188,6 @@ class AIOperator:
         if base_recipe:
             return self._adapt_template_heuristically(prompt, base_recipe)
 
-        raise RuntimeError("Failed to generate a valid configuration within retry budget.")
+        raise RuntimeError(
+            "Failed to generate a valid configuration within retry budget."
+        )

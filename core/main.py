@@ -1,82 +1,342 @@
-"""
+r"""
 Zero Data Generator: Core Mathematical Engine & CLI.
-Vectorized data generator supporting multi-table DAGs, correlations, and anomalies.
+Vectorized data generator supporting multi-table DAGs, correlations, anomalies, and streaming CSV generation.
 
 Notes:
 [1] Streams chunks to CSV in append mode to keep RAM usage constant.
 [2] Enforces referential integrity by caching parent PKs in memory.
 [3] Samples null and outlier masks on orthogonal index subsets.
+[4] Uses Python 3.10+ match/case pattern matching instead of elif or lambdas.
 """
 
 import argparse
 import json
-from pathlib import Path
 import sys
 import uuid
+import zipfile
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
 try:
-    from core.relations import DependencyResolver, PrimaryKeyRegistry
-    from core.distributions import DistributionSampler
-    from core.correlations import CopulaEngine
-    from core.rag import RecipeRetriever
-    from core.schema import SchemaValidator
     from core.ai_operator import AIOperator
+    from core.correlations import CopulaEngine
+    from core.distributions import (
+        DistributionSampler,
+        TextSampler,
+        format_numeric_output,
+    )
+    from core.rag import RecipeRetriever
+    from core.relations import DependencyResolver, PrimaryKeyRegistry
+    from core.schema import SchemaValidator
 except ImportError:
-    from relations import DependencyResolver, PrimaryKeyRegistry
-    from distributions import DistributionSampler
-    from correlations import CopulaEngine
-    from rag import RecipeRetriever
-    from schema import SchemaValidator
     from ai_operator import AIOperator
+    from correlations import CopulaEngine
+    from distributions import DistributionSampler, TextSampler, format_numeric_output
+    from rag import RecipeRetriever
+    from relations import DependencyResolver, PrimaryKeyRegistry
+    from schema import SchemaValidator
 
 DEFAULT_FIRST_NAMES = [
-    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda", "Arthur", "Alice",
-    "Benjamin", "Barbara", "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda",
-    "Christopher", "Catherine", "Charles", "Carol", "Christian", "Christina", "Carl", "Cynthia",
-    "David", "Daniel", "Diana", "Donna", "Dennis", "Deborah", "Douglas", "Danielle",
-    "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn", "Eugene", "Emma",
-    "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald", "Gary",
-    "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard", "Hazel",
-    "Ian", "Isabella", "Jack", "Jessica", "James", "Jennifer", "John", "Julia",
-    "Joseph", "Joan", "Joshua", "Judith", "Justin", "Joyce", "Jordan", "Jacqueline",
-    "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine", "Kyle", "Kelly",
-    "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa", "Logan", "Lauren",
-    "Michael", "Mary", "Matthew", "Margaret", "Mark", "Melissa", "Mason", "Michelle",
-    "Nicholas", "Nancy", "Nathan", "Nicole", "Noah", "Natalie", "Neil", "Naomi",
-    "Oliver", "Olivia", "Patrick", "Patricia", "Peter", "Pamela", "Paul", "Paula",
-    "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth", "Ronald", "Rose",
-    "Samuel", "Sarah", "Stephen", "Susan", "Steven", "Stephanie", "Scott", "Sandra",
-    "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany", "Terry", "Tamara",
-    "Victor", "Victoria", "Vincent", "Virginia", "William", "Wendy", "Walter", "Whitney",
-    "Zachary", "Zoe"
+    "Alexander",
+    "Anna",
+    "Andrew",
+    "Ashley",
+    "Anthony",
+    "Amanda",
+    "Arthur",
+    "Alice",
+    "Benjamin",
+    "Barbara",
+    "Brian",
+    "Betty",
+    "Brandon",
+    "Beverly",
+    "Bruce",
+    "Brenda",
+    "Christopher",
+    "Catherine",
+    "Charles",
+    "Carol",
+    "Christian",
+    "Christina",
+    "Carl",
+    "Cynthia",
+    "David",
+    "Daniel",
+    "Diana",
+    "Donna",
+    "Dennis",
+    "Deborah",
+    "Douglas",
+    "Danielle",
+    "Edward",
+    "Elizabeth",
+    "Eric",
+    "Emily",
+    "Ethan",
+    "Evelyn",
+    "Eugene",
+    "Emma",
+    "Frank",
+    "Frances",
+    "George",
+    "Gloria",
+    "Gregory",
+    "Grace",
+    "Gerald",
+    "Gary",
+    "Henry",
+    "Helen",
+    "Harold",
+    "Hannah",
+    "Heather",
+    "Harry",
+    "Howard",
+    "Hazel",
+    "Ian",
+    "Isabella",
+    "Jack",
+    "Jessica",
+    "James",
+    "Jennifer",
+    "John",
+    "Julia",
+    "Joseph",
+    "Joan",
+    "Joshua",
+    "Judith",
+    "Justin",
+    "Joyce",
+    "Jordan",
+    "Jacqueline",
+    "Kevin",
+    "Karen",
+    "Keith",
+    "Kathleen",
+    "Kenneth",
+    "Katherine",
+    "Kyle",
+    "Kelly",
+    "Lucas",
+    "Laura",
+    "Lawrence",
+    "Linda",
+    "Louis",
+    "Lisa",
+    "Logan",
+    "Lauren",
+    "Michael",
+    "Mary",
+    "Matthew",
+    "Margaret",
+    "Mark",
+    "Melissa",
+    "Mason",
+    "Michelle",
+    "Nicholas",
+    "Nancy",
+    "Nathan",
+    "Nicole",
+    "Noah",
+    "Natalie",
+    "Neil",
+    "Naomi",
+    "Oliver",
+    "Olivia",
+    "Patrick",
+    "Patricia",
+    "Peter",
+    "Pamela",
+    "Paul",
+    "Paula",
+    "Richard",
+    "Rachel",
+    "Robert",
+    "Rebecca",
+    "Raymond",
+    "Ruth",
+    "Ronald",
+    "Rose",
+    "Samuel",
+    "Sarah",
+    "Stephen",
+    "Susan",
+    "Steven",
+    "Stephanie",
+    "Scott",
+    "Sandra",
+    "Thomas",
+    "Teresa",
+    "Timothy",
+    "Tara",
+    "Tyler",
+    "Tiffany",
+    "Terry",
+    "Tamara",
+    "Victor",
+    "Victoria",
+    "Vincent",
+    "Virginia",
+    "William",
+    "Wendy",
+    "Walter",
+    "Whitney",
+    "Zachary",
+    "Zoe",
 ]
 
 DEFAULT_LAST_NAMES = [
-    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
-    "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas",
-    "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White",
-    "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young",
-    "Allen", "King", "Wright", "Scott", "Torres", "Nguyen", "Hill", "Flores",
-    "Green", "Adams", "Nelson", "Baker", "Hall", "Rivera", "Campbell", "Mitchell",
-    "Carter", "Roberts", "Gomez", "Phillips", "Evans", "Turner", "Diaz", "Parker",
-    "Cruz", "Edwards", "Collins", "Reyes", "Stewart", "Morris", "Morales", "Murphy",
-    "Cook", "Rogers", "Gutierrez", "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey",
-    "Reed", "Kelly", "Howard", "Ramos", "Kim", "Cox", "Ward", "Richardson",
-    "Watson", "Brooks", "Chavez", "Wood", "James", "Bennett", "Gray", "Mendoza",
-    "Ruiz", "Hughes", "Price", "Alvarez", "Castillo", "Sanders", "Patel", "Myers",
-    "Long", "Ross", "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell",
-    "Sullivan", "Bell", "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher",
-    "Vasquez", "Simmons", "Romero", "Jordan", "Patterson", "Alexander", "Hamilton", "Graham",
-    "Reynolds", "Griffin", "Wallace", "More", "West", "Cole", "Hayes", "Bryant",
-    "Herrera", "Gibson", "Ellis", "Tran", "Medina", "Aguilar", "Stevens", "Murray",
-    "Ford", "Castro", "Marshall", "Owens", "Harrison", "Fernandez", "McDonald", "Woods"
+    "Smith",
+    "Johnson",
+    "Williams",
+    "Brown",
+    "Jones",
+    "Garcia",
+    "Miller",
+    "Davis",
+    "Rodriguez",
+    "Martinez",
+    "Hernandez",
+    "Lopez",
+    "Gonzalez",
+    "Wilson",
+    "Anderson",
+    "Thomas",
+    "Taylor",
+    "Moore",
+    "Jackson",
+    "Martin",
+    "Lee",
+    "Perez",
+    "Thompson",
+    "White",
+    "Harris",
+    "Sanchez",
+    "Clark",
+    "Ramirez",
+    "Lewis",
+    "Robinson",
+    "Walker",
+    "Young",
+    "Allen",
+    "King",
+    "Wright",
+    "Scott",
+    "Torres",
+    "Nguyen",
+    "Hill",
+    "Flores",
+    "Green",
+    "Adams",
+    "Nelson",
+    "Baker",
+    "Hall",
+    "Rivera",
+    "Campbell",
+    "Mitchell",
+    "Carter",
+    "Roberts",
+    "Gomez",
+    "Phillips",
+    "Evans",
+    "Turner",
+    "Diaz",
+    "Parker",
+    "Cruz",
+    "Edwards",
+    "Collins",
+    "Reyes",
+    "Stewart",
+    "Morris",
+    "Morales",
+    "Murphy",
+    "Cook",
+    "Rogers",
+    "Gutierrez",
+    "Ortiz",
+    "Morgan",
+    "Cooper",
+    "Peterson",
+    "Bailey",
+    "Reed",
+    "Kelly",
+    "Howard",
+    "Ramos",
+    "Kim",
+    "Cox",
+    "Ward",
+    "Richardson",
+    "Watson",
+    "Brooks",
+    "Chavez",
+    "Wood",
+    "James",
+    "Bennett",
+    "Gray",
+    "Mendoza",
+    "Ruiz",
+    "Hughes",
+    "Price",
+    "Alvarez",
+    "Castillo",
+    "Sanders",
+    "Patel",
+    "Myers",
+    "Long",
+    "Ross",
+    "Foster",
+    "Jimenez",
+    "Powell",
+    "Jenkins",
+    "Perry",
+    "Russell",
+    "Sullivan",
+    "Bell",
+    "Coleman",
+    "Butler",
+    "Henderson",
+    "Barnes",
+    "Gonzales",
+    "Fisher",
+    "Vasquez",
+    "Simmons",
+    "Romero",
+    "Jordan",
+    "Patterson",
+    "Alexander",
+    "Hamilton",
+    "Graham",
+    "Reynolds",
+    "Griffin",
+    "Wallace",
+    "More",
+    "West",
+    "Cole",
+    "Hayes",
+    "Bryant",
+    "Herrera",
+    "Gibson",
+    "Ellis",
+    "Tran",
+    "Medina",
+    "Aguilar",
+    "Stevens",
+    "Murray",
+    "Ford",
+    "Castro",
+    "Marshall",
+    "Owens",
+    "Harrison",
+    "Fernandez",
+    "McDonald",
+    "Woods",
 ]
 
 
 class DataGenerator:
-    """Core generator executing math sampling, DAG resolution, and disk streaming."""
+    """Core generator executing math sampling, DAG resolution, anomaly injection, and disk streaming."""
 
     def __init__(
         self,
@@ -87,10 +347,11 @@ class DataGenerator:
             self.config = config
             self.config_path = None
         else:
-            self.config_path = self._resolve_config_path(config_path)
+            self.config_path = self._resolve_config_path(custom_path=config_path)
             self.config = self._load_config()
 
         SchemaValidator.assert_valid(self.config)
+        self.global_anomalies = self.config.get("global_anomalies") or {}
         self.tables = self._normalize_tables(self.config)
         self.registry = PrimaryKeyRegistry()
 
@@ -120,32 +381,45 @@ class DataGenerator:
 
     @staticmethod
     def _normalize_tables(config: dict) -> list[dict]:
-        """Orders tables using DAG topological sort [2]."""
+        """Orders tables using DAG topological sort [2] and normalizes fields."""
         if "tables" in config and isinstance(config["tables"], list):
             tables = config["tables"]
         else:
             tables = [
                 {
                     "name": config.get("table_name", "data"),
-                    "rows_count": int(config.get("rows_count", 10000)),
+                    "rows_count": int(
+                        config.get("rows_count", config.get("rows", 1000))
+                    ),
                     "fields": config.get("fields", []),
                     "correlations": config.get("correlations"),
                 }
             ]
-        return DependencyResolver.resolve_order(tables)
+
+        normalized_tables = []
+        for t in tables:
+            t_copy = dict(t)
+            t_copy["rows_count"] = int(t.get("rows_count", t.get("rows", 1000)))
+            raw_fields = t.get("fields", [])
+            t_copy["fields"] = [SchemaValidator.normalize_field(f) for f in raw_fields]
+            normalized_tables.append(t_copy)
+
+        return DependencyResolver.resolve_order(normalized_tables)
 
     @staticmethod
     def generate_uuid(rows_count: int) -> list[str]:
         return [str(uuid.uuid4()) for _ in range(rows_count)]
 
     @staticmethod
-    def generate_random_name_dict(rows_count: int, params: dict | None = None) -> np.ndarray:
+    def generate_random_name_dict(
+        rows_count: int, params: dict | None = None
+    ) -> np.ndarray:
         params = params or {}
         first_names = params.get("first_names", DEFAULT_FIRST_NAMES)
         last_names = params.get("last_names", DEFAULT_LAST_NAMES)
         full_names_list = params.get("names")
 
-        if full_names_list:
+        if full_names_list and len(full_names_list) > 0:
             return np.random.choice(full_names_list, size=rows_count)
 
         firsts = np.random.choice(first_names, size=rows_count)
@@ -153,18 +427,42 @@ class DataGenerator:
         return np.char.add(np.char.add(firsts, " "), lasts)
 
     @staticmethod
-    def generate_weighted_choice(rows_count: int, params: dict | None = None) -> np.ndarray:
+    def generate_semantic_text(field: dict, rows_count: int) -> np.ndarray:
+        """Generates contextual string values using the Token Bank without hardcoded functions."""
+        params = field.get("params", {})
+        if (
+            "choices" in params
+            and isinstance(params["choices"], list)
+            and len(params["choices"]) > 0
+        ):
+            return np.random.choice(params["choices"], size=rows_count)
+
+        raw_gen = str(field.get("generator", "")).lower()
+        field_name = str(field.get("name", "")).lower()
+
+        match raw_gen:
+            case "semantic_text" | "text" | "string":
+                semantic_type = TextSampler.infer_semantic_type(field_name)
+            case _:
+                semantic_type = raw_gen
+
+        return TextSampler.semantic_text(rows_count, semantic_type=semantic_type)
+
+    @staticmethod
+    def generate_weighted_choice(
+        rows_count: int, params: dict | None = None
+    ) -> np.ndarray:
         if not params:
-            raise ValueError("Parameters for 'weighted_choice' cannot be empty.")
+            return np.random.choice(["Active", "Inactive", "Pending"], size=rows_count)
 
         options = list(params.keys())
-        raw_weights = np.array(list(params.values()), dtype=float)
-        total_weight = raw_weights.sum()
+        try:
+            raw_weights = np.array([float(params[k]) for k in options], dtype=float)
+            total_weight = raw_weights.sum()
+            probabilities = (raw_weights / total_weight) if total_weight > 0 else None
+        except Exception:
+            probabilities = None
 
-        if total_weight <= 0:
-            raise ValueError("Sum of weights must be greater than 0.")
-
-        probabilities = raw_weights / total_weight
         return np.random.choice(options, size=rows_count, p=probabilities)
 
     def generate_foreign_key(
@@ -181,7 +479,7 @@ class DataGenerator:
         dist_params = params.get("distribution_params", {})
 
         if not parent_table:
-            raise ValueError("foreign_key generator requires 'parent_table' parameter.")
+            return np.array(self.generate_uuid(rows_count))
 
         return self.registry.sample_keys(
             parent_table=parent_table,
@@ -192,83 +490,112 @@ class DataGenerator:
             distribution_params=dist_params,
         )
 
-    @staticmethod
+    @classmethod
     def _generate_numeric_outliers(
+        cls,
         count: int,
         field_type: str,
         params: dict,
         edge_cases: dict,
         sample_data: np.ndarray,
     ) -> np.ndarray:
+        """Calculates realistic or extreme numerical outliers based on severity configuration."""
         outlier_min = edge_cases.get("outlier_min")
         outlier_max = edge_cases.get("outlier_max")
 
-        if outlier_min is not None and outlier_max is not None:
-            outliers = np.random.uniform(float(outlier_min), float(outlier_max), size=count)
-        elif outlier_max is not None:
-            outliers = np.random.uniform(float(outlier_max) * 0.5, float(outlier_max), size=count)
-        elif outlier_min is not None:
-            outliers = np.random.uniform(float(outlier_min), float(outlier_min) * 1.5, size=count)
+        if outlier_min is not None or outlier_max is not None:
+            low = (
+                float(outlier_min)
+                if outlier_min is not None
+                else float(outlier_max) * 0.7
+            )
+            high = (
+                float(outlier_max)
+                if outlier_max is not None
+                else float(outlier_min) * 1.5
+            )
+            outliers = np.random.uniform(low, high, size=count)
         else:
-            mean = params.get("mean")
-            std_dev = params.get("std_dev")
-
-            if mean is None:
-                mean = float(np.mean(sample_data)) if len(sample_data) > 0 else 0.0
-            else:
-                mean = float(mean)
-
-            if std_dev is None:
-                std_dev = float(np.std(sample_data)) if len(sample_data) > 0 else 1.0
-            else:
-                std_dev = float(std_dev)
-
+            mean = float(
+                params.get(
+                    "mean", np.mean(sample_data) if len(sample_data) > 0 else 0.0
+                )
+            )
+            std_dev = float(
+                params.get(
+                    "std_dev", np.std(sample_data) if len(sample_data) > 0 else 1.0
+                )
+            )
             scale = std_dev if std_dev > 0 else (abs(mean) if mean != 0 else 10.0)
-            multiplier = np.random.uniform(5.0, 10.0, size=count)
 
+            severity_key = str(
+                edge_cases.get(
+                    "severity", edge_cases.get("outlier_extremeness", "moderate")
+                )
+            ).lower()
+            match severity_key:
+                case "mild":
+                    mult_min, mult_max = 3.0, 5.0
+                case "extreme":
+                    mult_min, mult_max = 8.0, 15.0
+                case _:
+                    mult_min, mult_max = 5.0, 8.0
+
+            if edge_cases.get("outlier_factor") is not None:
+                mult_min = float(edge_cases["outlier_factor"])
+                mult_max = mult_min * 1.5
+
+            multiplier = np.random.uniform(mult_min, mult_max, size=count)
             min_val = params.get("min")
             max_val = params.get("max")
-            side = edge_cases.get("outlier_side")
+            side = edge_cases.get("outlier_side", "both")
 
-            if side == "positive":
-                base = float(max_val) if max_val is not None else mean
-                outliers = base + multiplier * scale
-            elif side == "negative":
-                base = float(min_val) if min_val is not None else mean
-                outliers = base - multiplier * scale
-            elif min_val is not None and float(min_val) >= 0:
-                base = float(max_val) if max_val is not None else mean
-                outliers = base + multiplier * scale
-            else:
-                directions = np.random.choice([1.0, -1.0], size=count)
-                outliers = mean + directions * multiplier * scale
+            match side:
+                case "positive" | "positive_only":
+                    base = float(max_val) if max_val is not None else mean
+                    outliers = base + multiplier * scale
+                case "negative" | "negative_only":
+                    base = float(min_val) if min_val is not None else mean
+                    outliers = base - multiplier * scale
+                case _:
+                    directions = np.random.choice([1.0, -1.0], size=count)
+                    outliers = mean + directions * multiplier * scale
 
-        if field_type == "integer":
-            return np.round(outliers).astype(int)
-        elif field_type == "decimal":
-            precision = int(params.get("precision", 2))
-            return np.round(outliers, precision)
-        elif field_type == "float":
-            precision = params.get("precision")
-            if precision is not None:
-                return np.round(outliers, int(precision))
+        return format_numeric_output(outliers, field_type, params)
 
-        return outliers
-
-    @classmethod
     def apply_edge_cases(
-        cls,
+        self,
         data: np.ndarray | list,
         field: dict,
         rows_count: int,
     ) -> pd.Series:
-        """Injects nulls and numerical outliers on orthogonal masks [3]."""
-        edge_cases = field.get("edge_cases") or {}
-        null_prob = float(edge_cases.get("null_probability", 0.0) or 0.0)
-        outlier_prob = float(edge_cases.get("outlier_probability", 0.0) or 0.0)
+        """Injects nulls and numerical outliers based on field and global anomaly rules [3]."""
+        edge_cases = dict(field.get("edge_cases") or field.get("anomalies") or {})
 
-        null_prob = max(0.0, min(1.0, null_prob))
-        outlier_prob = max(0.0, min(1.0, outlier_prob))
+        if self.global_anomalies and self.global_anomalies.get("enabled", True):
+            if (
+                "null_probability" not in edge_cases
+                and "global_null_rate" in self.global_anomalies
+            ):
+                edge_cases["null_probability"] = self.global_anomalies[
+                    "global_null_rate"
+                ]
+            if (
+                "outlier_probability" not in edge_cases
+                and "global_outlier_rate" in self.global_anomalies
+            ):
+                edge_cases["outlier_probability"] = self.global_anomalies[
+                    "global_outlier_rate"
+                ]
+            if "severity" not in edge_cases and "severity" in self.global_anomalies:
+                edge_cases["severity"] = self.global_anomalies["severity"]
+
+        null_prob = max(
+            0.0, min(1.0, float(edge_cases.get("null_probability", 0.0) or 0.0))
+        )
+        outlier_prob = max(
+            0.0, min(1.0, float(edge_cases.get("outlier_probability", 0.0) or 0.0))
+        )
 
         field_type = field.get("type", "string")
         is_numeric = field_type in ("integer", "decimal", "float")
@@ -277,28 +604,30 @@ class DataGenerator:
             data = np.array(data)
 
         if null_prob == 0.0 and (not is_numeric or outlier_prob == 0.0):
-            if field_type == "integer":
-                return pd.Series(data, dtype="int64")
-            return pd.Series(data)
+            return (
+                pd.Series(data, dtype="int64")
+                if field_type == "integer"
+                else pd.Series(data)
+            )
 
-        # Sample nulls mask
         null_mask = (
             np.random.random(size=rows_count) < null_prob
             if null_prob > 0.0
             else np.zeros(rows_count, dtype=bool)
         )
 
-        # Sample outliers mask on non-null rows [3]
         if is_numeric and outlier_prob > 0.0:
             eligible_indices = np.where(~null_mask)[0]
             if len(eligible_indices) > 0:
-                outlier_submask = np.random.random(size=len(eligible_indices)) < outlier_prob
+                outlier_submask = (
+                    np.random.random(size=len(eligible_indices)) < outlier_prob
+                )
                 outlier_indices = eligible_indices[outlier_submask]
                 outlier_count = len(outlier_indices)
 
                 if outlier_count > 0:
                     params = field.get("params", {})
-                    outliers = cls._generate_numeric_outliers(
+                    outliers = self._generate_numeric_outliers(
                         count=outlier_count,
                         field_type=field_type,
                         params=params,
@@ -308,22 +637,25 @@ class DataGenerator:
                     data = data.copy()
                     data[outlier_indices] = outliers
 
-        # Apply nulls using nullable types (Int64 avoids int -> float cast)
+        # Apply nulls using match/case pattern matching
         if null_prob > 0.0:
-            if field_type == "integer":
-                series = pd.Series(data, dtype="Int64")
-                series[null_mask] = pd.NA
-            elif field_type in ("decimal", "float"):
-                series = pd.Series(data, dtype=float)
-                series[null_mask] = np.nan
-            else:
-                series = pd.Series(data, dtype=object)
-                series[null_mask] = None
+            match field_type:
+                case "integer":
+                    series = pd.Series(data, dtype="Int64")
+                    series[null_mask] = pd.NA
+                case "decimal" | "float":
+                    series = pd.Series(data, dtype=float)
+                    series[null_mask] = np.nan
+                case _:
+                    series = pd.Series(data, dtype=object)
+                    series[null_mask] = None
             return series
 
-        if field_type == "integer":
-            return pd.Series(data, dtype="int64")
-        return pd.Series(data)
+        return (
+            pd.Series(data, dtype="int64")
+            if field_type == "integer"
+            else pd.Series(data)
+        )
 
     def generate_field(
         self,
@@ -331,41 +663,52 @@ class DataGenerator:
         rows_count: int,
         u: np.ndarray | None = None,
     ) -> pd.Series:
-        generator_name = field.get("generator")
+        """Generates a column series using Python 3.10+ match/case."""
+        generator_name = field.get("generator", "semantic_text")
         field_type = field.get("type", "string")
         params = field.get("params", {})
 
-        if generator_name == "unique_id":
-            data = self.generate_uuid(rows_count)
-        elif generator_name == "random_name_dict":
-            data = self.generate_random_name_dict(rows_count, params)
-        elif generator_name == "normal_distribution":
-            data = DistributionSampler.normal(rows_count, field_type, params, u=u)
-        elif generator_name == "uniform_distribution":
-            data = DistributionSampler.uniform(rows_count, field_type, params, u=u)
-        elif generator_name == "lognormal_distribution":
-            data = DistributionSampler.lognormal(rows_count, field_type, params, u=u)
-        elif generator_name == "exponential_distribution":
-            data = DistributionSampler.exponential(rows_count, field_type, params, u=u)
-        elif generator_name == "poisson_distribution":
-            data = DistributionSampler.poisson(rows_count, field_type, params, u=u)
-        elif generator_name == "beta_distribution":
-            data = DistributionSampler.beta(rows_count, field_type, params, u=u)
-        elif generator_name == "weighted_choice":
-            data = self.generate_weighted_choice(rows_count, params)
-        elif generator_name == "foreign_key":
-            data = self.generate_foreign_key(rows_count, params)
-        else:
-            raise NotImplementedError(
-                f"Generator '{generator_name}' not supported for field '{field.get('name')}'."
-            )
+        match generator_name:
+            case "unique_id":
+                data = self.generate_uuid(rows_count)
+            case "random_name_dict":
+                data = self.generate_random_name_dict(rows_count, params)
+            case "normal_distribution":
+                data = DistributionSampler.normal(rows_count, field_type, params, u=u)
+            case "uniform_distribution":
+                data = DistributionSampler.uniform(rows_count, field_type, params, u=u)
+            case "lognormal_distribution":
+                data = DistributionSampler.lognormal(
+                    rows_count, field_type, params, u=u
+                )
+            case "exponential_distribution":
+                data = DistributionSampler.exponential(
+                    rows_count, field_type, params, u=u
+                )
+            case "poisson_distribution":
+                data = DistributionSampler.poisson(rows_count, field_type, params, u=u)
+            case "beta_distribution":
+                data = DistributionSampler.beta(rows_count, field_type, params, u=u)
+            case "boolean":
+                data = DistributionSampler.boolean(rows_count, params)
+            case "datetime_range":
+                data = DistributionSampler.datetime_range(rows_count, params)
+            case "weighted_choice":
+                data = self.generate_weighted_choice(rows_count, params)
+            case "foreign_key":
+                data = self.generate_foreign_key(rows_count, params)
+            case _:
+                data = self.generate_semantic_text(field, rows_count)
 
         return self.apply_edge_cases(data, field, rows_count)
 
     def generate_chunk(self, table: dict, chunk_size: int) -> pd.DataFrame:
+        """Generates a chunk of rows for a specific table."""
         table_name = table.get("name", "data")
         fields = table.get("fields", [])
-        correlations_config = table.get("correlations") or self.config.get("correlations")
+        correlations_config = table.get("correlations") or self.config.get(
+            "correlations"
+        )
         available_field_names = [f.get("name") for f in fields if f.get("name")]
 
         marginals = CopulaEngine.generate_correlated_marginals(
@@ -397,8 +740,13 @@ class DataGenerator:
         total_rows = int(first_table.get("rows_count", 1000))
         return table_name, self.generate_chunk(first_table, total_rows)
 
-    def save(self, output_dir: Path | str | None = None, chunk_size: int = 50000) -> list[Path]:
-        """Streams tables to CSV in chunks [1]."""
+    def save(
+        self,
+        output_dir: Path | str | None = None,
+        chunk_size: int = 50000,
+        create_zip: bool = False,
+    ) -> list[Path]:
+        """Streams tables to CSV in chunks [1]. Optionally creates a zip archive for multi-table datasets."""
         if output_dir:
             out_dir = Path(output_dir)
         else:
@@ -410,7 +758,7 @@ class DataGenerator:
 
         for table in self.tables:
             table_name = table.get("name", "data")
-            total_rows = int(table.get("rows_count", 10000))
+            total_rows = int(table.get("rows_count", 1000))
             output_file = out_dir / f"{table_name}.csv"
 
             if output_file.exists():
@@ -428,6 +776,13 @@ class DataGenerator:
                 is_first_chunk = False
 
             saved_files.append(output_file)
+
+        if create_zip and len(saved_files) > 1:
+            zip_path = out_dir / f"{self.config.get('project_name', 'dataset')}.zip"
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+                for file_path in saved_files:
+                    zipf.write(file_path, arcname=file_path.name)
+            return [zip_path] + saved_files
 
         return saved_files
 
@@ -452,27 +807,42 @@ def main():
     parser = argparse.ArgumentParser(description="Zero Data Generator")
     parser.add_argument("config", nargs="?", default=None, help="Path to config JSON")
     parser.add_argument("-o", "--output-dir", default=None, help="Output directory")
-    parser.add_argument("--recipe", default=None, help="Run directly from domain recipe")
-    parser.add_argument("--search", default=None, help="Search domain recipes using RAG retriever")
-    parser.add_argument("--list-recipes", action="store_true", help="List all available domain recipes")
-    parser.add_argument("--prompt", default=None, help="Natural language prompt for AI Operator")
-    parser.add_argument("--dry-run", action="store_true", help="Output generated config without writing CSVs")
+    parser.add_argument(
+        "--recipe", default=None, help="Run directly from domain recipe"
+    )
+    parser.add_argument(
+        "--search", default=None, help="Search domain recipes using RAG retriever"
+    )
+    parser.add_argument(
+        "--list-recipes", action="store_true", help="List all available domain recipes"
+    )
+    parser.add_argument(
+        "--prompt", default=None, help="Natural language prompt for AI Operator"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Output generated config without writing CSVs",
+    )
 
     args = parser.parse_args()
-
     retriever = RecipeRetriever()
 
     if args.list_recipes:
         print("Available Domain Recipes:")
         for r in retriever.list_domains():
-            print(f"  - {r['domain']}: {r['title']} ({r['tables_count']} tables) - {r['description']}")
+            print(
+                f"  - {r['domain']}: {r['title']} ({r['tables_count']} tables) - {r['description']}"
+            )
         return
 
     if args.search:
         matches = retriever.search(args.search, top_k=3)
         print(f"RAG search results for: '{args.search}'")
         for recipe, score in matches:
-            print(f"  [{score:.3f}] {recipe.get('domain')} - {recipe.get('title')}: {recipe.get('description')}")
+            print(
+                f"  [{score:.3f}] {recipe.get('domain')} - {recipe.get('title')}: {recipe.get('description')}"
+            )
         return
 
     config_dict = None
