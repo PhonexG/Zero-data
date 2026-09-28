@@ -68,40 +68,65 @@ GENERATOR_ALIASES = {
 }
 
 TYPE_NORMALIZATION = {
-    "int": "integer",
-    "integer": "integer",
-    "decimal": "decimal",
-    "float": "float",
-    "number": "float",
-    "bool": "boolean",
-    "boolean": "boolean",
-    "datetime": "datetime",
-    "date": "datetime",
     "uuid": "uuid",
     "string": "string",
-    "str": "string",
     "text": "string",
+    "varchar": "string",
+    "char": "string",
+    "name": "string",
+    "email": "string",
+    "phone": "string",
+    "city": "string",
+    "country": "string",
+    "company": "string",
+    "status": "string",
+    "integer": "integer",
+    "int": "integer",
+    "decimal": "decimal",
+    "float": "float",
+    "number": "decimal",
+    "boolean": "boolean",
+    "bool": "boolean",
+    "datetime": "datetime",
+    "date": "datetime",
+    "timestamp": "datetime",
+    "choice": "string",
+    "categorical": "string",
 }
 
-VALID_TYPES = set(TYPE_NORMALIZATION.keys())
+VALID_EXPORT_FORMATS = {
+    "csv",
+    "dataset",
+    "nosql",
+    "mongodb",
+    "json",
+    "database",
+}
 
 
 class SchemaValidator:
-    """Validates and normalizes configuration dictionaries."""
+    """Validates and normalizes configuration dicts against expected schema rules."""
 
-    @staticmethod
-    def normalize_field(field: dict[str, Any]) -> dict[str, Any]:
-        """Normalizes field structure, infers generator, and extracts params if defined at top level."""
+    @classmethod
+    def normalize_field(cls, field: dict[str, Any]) -> dict[str, Any]:
+        """Normalizes a single field dictionary from flat or nested formats."""
         field = dict(field)
-        gen = field.get("generator") or field.get("type", "string")
-        gen_normalized = GENERATOR_ALIASES.get(str(gen).lower(), "semantic_text")
-        field["generator"] = gen_normalized
-
-        # Normalize type via dictionary lookup (O(1), no elif)
         raw_type = str(field.get("type", "string")).lower()
         field["type"] = TYPE_NORMALIZATION.get(raw_type, "string")
 
-        # Merge params if user passed parameters at root of field (e.g. from dynamic UI inputs)
+        # Generator resolution
+        gen = field.get("generator")
+        if gen:
+            field["generator"] = GENERATOR_ALIASES.get(str(gen).lower(), str(gen))
+        else:
+            generator_type_defaults = {
+                "uuid": "unique_id",
+                "boolean": "boolean",
+                "datetime": "datetime_range",
+            }
+            field["generator"] = generator_type_defaults.get(field["type"], "semantic_text")
+
+        # Flatten nested params if provided at field root
         params = dict(field.get("params") or {})
         reserved_keys = {
             "name",
@@ -130,6 +155,13 @@ class SchemaValidator:
 
         if not isinstance(config, dict):
             return ["Root configuration must be a JSON object."]
+
+        # Validate optional target / format fields if present
+        fmt = config.get("format") or config.get("target_type") or config.get("export_format")
+        if fmt is not None and str(fmt).lower() not in VALID_EXPORT_FORMATS:
+            errors.append(
+                f"Invalid format '{fmt}'. Supported values: {sorted(list(VALID_EXPORT_FORMATS))}"
+            )
 
         tables = config.get("tables")
         if tables is not None:
@@ -173,12 +205,14 @@ class SchemaValidator:
             rows_count = table.get("rows_count", table.get("rows"))
             if rows_count is None or not isinstance(rows_count, int) or rows_count <= 0:
                 errors.append(
-                    f"Table '{t_name}' must specify an integer 'rows_count' > 0."
+                    f"Table '{t_name}' must specify a positive integer 'rows_count'."
                 )
 
             fields = table.get("fields")
             if not isinstance(fields, list) or len(fields) == 0:
-                errors.append(f"Table '{t_name}' must have a non-empty 'fields' list.")
+                errors.append(
+                    f"Table '{t_name}' must have a non-empty list of 'fields'."
+                )
                 continue
 
             t_fields = set()
@@ -192,7 +226,7 @@ class SchemaValidator:
                 f_name = field.get("name")
                 if not f_name or not isinstance(f_name, str):
                     errors.append(
-                        f"Field at index {j} in table '{t_name}' is missing a valid 'name'."
+                        f"Field at index {j} in table '{t_name}' is missing a valid string 'name'."
                     )
                     continue
 
@@ -202,9 +236,15 @@ class SchemaValidator:
                     )
                 t_fields.add(f_name)
 
-                # Anomaly boundary checks [0.0, 1.0]
+                # Edge cases validation
                 edge_cases = field.get("edge_cases") or field.get("anomalies")
-                if edge_cases and isinstance(edge_cases, dict):
+                if edge_cases is not None:
+                    if not isinstance(edge_cases, dict):
+                        errors.append(
+                            f"'edge_cases' in '{t_name}.{f_name}' must be a dictionary."
+                        )
+                        continue
+
                     null_p = edge_cases.get("null_probability")
                     if null_p is not None and (
                         not isinstance(null_p, (int, float))
@@ -259,7 +299,7 @@ class SchemaValidator:
 
     @classmethod
     def assert_valid(cls, config: dict[str, Any]) -> None:
-        """Raises ConfigValidationError if validation fails."""
+        """Validates config and raises ConfigValidationError if any issues found."""
         errors = cls.validate(config)
         if errors:
             raise ConfigValidationError(errors)
