@@ -8,6 +8,7 @@ Notes:
 [3] Samples null and outlier masks on orthogonal index subsets.
 [4] Uses Python 3.10+ match/case pattern matching instead of elif or lambdas.
 [5] Generates ready-to-use NoSQL MongoDB database dump (.json + import script).
+[6] Resolves export format directly from settings.json config for web UI/API workflows.
 """
 
 import argparse
@@ -603,11 +604,22 @@ class DataGenerator:
         output_dir: Path | str | None = None,
         chunk_size: int = 50000,
         create_zip: bool = False,
-        export_format: str = "csv",
+        export_format: str | None = None,
     ) -> list[Path]:
-        """Unified save method supporting CSV and NoSQL MongoDB database formats."""
-        match export_format.lower():
-            case "nosql" | "json" | "mongodb":
+        """
+        Unified save method supporting CSV and NoSQL MongoDB database formats.
+        Resolves format with priority: explicit argument -> config field ('format' / 'target_type') -> default 'csv'.
+        """
+        resolved_format = (
+            export_format
+            or self.config.get("format")
+            or self.config.get("target_type")
+            or self.config.get("export_format")
+            or "csv"
+        )
+
+        match str(resolved_format).lower():
+            case "nosql" | "json" | "mongodb" | "database":
                 return self.save_nosql(
                     output_dir=output_dir,
                     chunk_size=chunk_size,
@@ -625,7 +637,7 @@ def run(
     config: dict | None = None,
     config_path: Path | str | None = None,
     output_dir: Path | str | None = None,
-    export_format: str = "csv",
+    export_format: str | None = None,
 ) -> list[Path]:
     generator = DataGenerator(config=config, config_path=config_path)
     output_files = generator.save(output_dir=output_dir, export_format=export_format)
@@ -644,9 +656,9 @@ def main():
     parser.add_argument("-o", "--output-dir", default=None, help="Output directory")
     parser.add_argument(
         "--format",
-        default="csv",
-        choices=["csv", "nosql", "json", "mongodb"],
-        help="Output format: csv or nosql (MongoDB collection dump)",
+        default=None,
+        choices=["csv", "nosql", "json", "mongodb", "database", "dataset"],
+        help="Output format: csv/dataset or nosql/mongodb/database (defaults to config field if omitted)",
     )
     parser.add_argument(
         "--recipe", default=None, help="Run directly from domain recipe"
