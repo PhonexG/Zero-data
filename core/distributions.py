@@ -116,6 +116,38 @@ TOKEN_BANK = {
         "Global",
         "Ventures",
     ],
+    "products": [
+        "Wireless Noise-Canceling Headphones",
+        "Mechanical Gaming Keyboard",
+        "Ultra-HD 4K Curved Monitor",
+        "Ergonomic Mesh Office Chair",
+        "Stainless Steel Insulated Bottle",
+        "Smart Fitness Tracker Watch",
+        "Leather Travel Laptop Backpack",
+        "Bluetooth Waterproof Speaker",
+        "Fast Wireless Charging Pad",
+        "Professional Espresso Machine",
+        "Running Athletic Sneakers",
+        "USB-C Multi-Port Hub Adapter",
+        "Ceramic Pour-Over Coffee Dripper",
+        "Organic Aromatherapy Diffuser",
+        "Compact Portable Power Bank",
+        "Noise-Isolating Studio Earbuds",
+        "Adjustable Aluminum Laptop Stand",
+        "Premium Hardcover Notebook",
+        "Smart LED Desk Lamp",
+        "High-Speed External SSD 1TB",
+    ],
+    "categories": [
+        "Electronics & Gadgets",
+        "Computers & Accessories",
+        "Office & Workspace",
+        "Sports & Fitness",
+        "Home & Kitchen",
+        "Travel & Luggage",
+        "Audio & Video",
+        "Health & Wellness",
+    ],
 }
 
 
@@ -199,6 +231,12 @@ class TextSampler:
                     dtype=object,
                 )
 
+            case "product" | "item" | "goods":
+                return np.random.choice(TOKEN_BANK["products"], size=n)
+
+            case "category" | "department":
+                return np.random.choice(TOKEN_BANK["categories"], size=n)
+
             case "sentence":
                 return np.array(
                     [
@@ -229,6 +267,8 @@ class TextSampler:
             ("country", "nation"): "country",
             ("company", "org", "firm"): "company",
             ("status", "state", "stage"): "status",
+            ("product", "item", "goods", "sku", "device", "model"): "product",
+            ("category", "department", "dept", "genre", "tag"): "category",
             ("desc", "comment", "note", "text", "body", "bio", "title"): "sentence",
         }
 

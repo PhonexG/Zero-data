@@ -1,14 +1,18 @@
 {
-  "project_name": "zero_data_demo",
+  "project_name": "ecommerce_store",
   "format": "csv",
   "tables": [
     {
       "name": "users",
-      "rows_count": 50,
+      "rows_count": 25,
       "fields": [
         {
           "name": "user_id",
-          "type": "uuid",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 1
+          },
           "primary_key": true
         },
         {
@@ -33,23 +37,27 @@
     },
     {
       "name": "orders",
-      "rows_count": 150,
+      "rows_count": 50,
       "correlations": [
         {
           "field1": "total_amount",
           "field2": "discount_rate",
-          "coefficient": -0.65
+          "coefficient": -0.60
         }
       ],
       "fields": [
         {
           "name": "order_id",
-          "type": "uuid",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 1001
+          },
           "primary_key": true
         },
         {
           "name": "user_id",
-          "type": "uuid",
+          "type": "integer",
           "generator": "foreign_key",
           "params": {
             "parent_table": "users",
@@ -60,38 +68,35 @@
         {
           "name": "total_amount",
           "type": "decimal",
-          "generator": "lognormal",
-          "mean": 4.5,
-          "std_dev": 0.6,
-          "edge_cases": {
-            "null_probability": 0.04,
-            "outlier_probability": 0.03,
-            "severity": "extreme",
-            "outlier_side": "positive"
-          }
+          "generator": "normal",
+          "mean": 125.0,
+          "std_dev": 35.0,
+          "min": 15.0,
+          "precision": 2
         },
         {
           "name": "discount_rate",
           "type": "decimal",
           "generator": "beta",
           "alpha": 2.0,
-          "beta": 8.0
+          "beta": 6.0,
+          "precision": 2
         },
         {
           "name": "status",
           "type": "string",
           "generator": "weighted_choice",
           "params": {
-            "Completed": 0.70,
-            "Pending": 0.20,
-            "Cancelled": 0.10
+            "Delivered": 0.65,
+            "Shipped": 0.20,
+            "Processing": 0.15
           }
         },
         {
           "name": "is_priority",
           "type": "boolean",
           "params": {
-            "true_probability": 0.25
+            "true_probability": 0.20
           }
         },
         {
@@ -103,16 +108,20 @@
     },
     {
       "name": "order_items",
-      "rows_count": 300,
+      "rows_count": 100,
       "fields": [
         {
           "name": "item_id",
-          "type": "uuid",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 1
+          },
           "primary_key": true
         },
         {
           "name": "order_id",
-          "type": "uuid",
+          "type": "integer",
           "generator": "foreign_key",
           "params": {
             "parent_table": "orders",
@@ -120,24 +129,30 @@
           }
         },
         {
-          "name": "product_description",
+          "name": "product_name",
           "type": "string",
-          "generator": "sentence"
+          "generator": "product"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "generator": "category"
         },
         {
           "name": "quantity",
           "type": "integer",
           "generator": "uniform",
           "min": 1,
-          "max": 10
+          "max": 5
         },
         {
           "name": "unit_price",
           "type": "decimal",
           "generator": "normal",
           "mean": 45.0,
-          "std_dev": 12.0,
-          "min": 5.0
+          "std_dev": 15.0,
+          "min": 9.99,
+          "precision": 2
         }
       ]
     }

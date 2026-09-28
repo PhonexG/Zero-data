@@ -109,6 +109,7 @@ class DataGenerator:
         self.global_anomalies = self.config.get("global_anomalies") or {}
         self.tables = self._normalize_tables(self.config)
         self.registry = PrimaryKeyRegistry()
+        self._sequence_tracker: dict[str, int] = {}
 
     @staticmethod
     def _resolve_config_path(custom_path: Path | str | None) -> Path:
@@ -164,6 +165,18 @@ class DataGenerator:
     @staticmethod
     def generate_uuid(rows_count: int) -> list[str]:
         return [str(uuid.uuid4()) for _ in range(rows_count)]
+
+    def generate_sequence(self, field: dict, rows_count: int) -> np.ndarray:
+        """Generates sequential integer IDs (autoincrement) across chunks."""
+        field_name = field.get("name", "id")
+        params = field.get("params", {})
+        start = int(params.get("start", 1))
+        step = int(params.get("step", 1))
+        offset = self._sequence_tracker.get(field_name, 0)
+        start_val = start + offset
+        end_val = start_val + rows_count * step
+        self._sequence_tracker[field_name] = offset + rows_count * step
+        return np.arange(start_val, end_val, step, dtype=int)
 
     @staticmethod
     def generate_random_name_dict(
@@ -426,6 +439,8 @@ class DataGenerator:
         match generator_name:
             case "unique_id":
                 data = self.generate_uuid(rows_count)
+            case "sequence":
+                data = self.generate_sequence(field, rows_count)
             case "random_name_dict":
                 data = self.generate_random_name_dict(rows_count, params)
             case "normal_distribution":
@@ -482,7 +497,7 @@ class DataGenerator:
             data[field_name] = series
 
             is_primary = field.get("primary_key") or (
-                field.get("generator") == "unique_id" and "primary_key" not in field
+                field.get("generator") in ("unique_id", "sequence") and "primary_key" not in field
             )
             if is_primary:
                 self.registry.register_keys(table_name, field_name, series.values)

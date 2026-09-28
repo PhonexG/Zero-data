@@ -24,9 +24,14 @@ class ConfigValidationError(ValueError):
 
 
 GENERATOR_ALIASES = {
-    # UUIDs
+    # UUIDs and Sequences
     "uuid": "unique_id",
     "unique_id": "unique_id",
+    "sequence": "sequence",
+    "autoincrement": "sequence",
+    "increment": "sequence",
+    "int_id": "sequence",
+    "serial": "sequence",
     # Names & text
     "name": "random_name_dict",
     "random_name": "random_name_dict",
