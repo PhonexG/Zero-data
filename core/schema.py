@@ -101,6 +101,11 @@ VALID_EXPORT_FORMATS = {
     "mongodb",
     "json",
     "database",
+    "sql",
+    "postgres",
+    "postgresql",
+    "relational",
+    "rdbms",
 }
 
 
@@ -124,7 +129,9 @@ class SchemaValidator:
                 "boolean": "boolean",
                 "datetime": "datetime_range",
             }
-            field["generator"] = generator_type_defaults.get(field["type"], "semantic_text")
+            field["generator"] = generator_type_defaults.get(
+                field["type"], "semantic_text"
+            )
 
         # Flatten nested params if provided at field root
         params = dict(field.get("params") or {})
@@ -157,7 +164,11 @@ class SchemaValidator:
             return ["Root configuration must be a JSON object."]
 
         # Validate optional target / format fields if present
-        fmt = config.get("format") or config.get("target_type") or config.get("export_format")
+        fmt = (
+            config.get("format")
+            or config.get("target_type")
+            or config.get("export_format")
+        )
         if fmt is not None and str(fmt).lower() not in VALID_EXPORT_FORMATS:
             errors.append(
                 f"Invalid format '{fmt}'. Supported values: {sorted(list(VALID_EXPORT_FORMATS))}"

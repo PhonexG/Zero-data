@@ -17,6 +17,7 @@ from pathlib import Path
 import sys
 import uuid
 import zipfile
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -49,46 +50,43 @@ except ImportError:
     from schema import SchemaValidator
 
 DEFAULT_FIRST_NAMES = [
-    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda", "Arthur", "Alice",
-    "Benjamin", "Barbara", "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda",
-    "Christopher", "Catherine", "Charles", "Carol", "Christian", "Christina", "Carl", "Cynthia",
-    "David", "Daniel", "Diana", "Donna", "Dennis", "Deborah", "Douglas", "Danielle",
-    "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn", "Eugene", "Emma",
-    "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald", "Gary",
-    "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard", "Hazel",
-    "Ian", "Isabella", "Jack", "Jessica", "James", "Jennifer", "John", "Julia",
-    "Joseph", "Joan", "Joshua", "Judith", "Justin", "Joyce", "Jordan", "Jacqueline",
-    "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine", "Kyle", "Kelly",
-    "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa", "Logan", "Lauren",
-    "Michael", "Mary", "Matthew", "Margaret", "Mark", "Melissa", "Mason", "Michelle",
-    "Nicholas", "Nancy", "Nathan", "Nicole", "Noah", "Natalie", "Neil", "Naomi",
-    "Oliver", "Olivia", "Patrick", "Patricia", "Peter", "Pamela", "Paul", "Paula",
-    "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth", "Ronald", "Rose",
-    "Samuel", "Sarah", "Stephen", "Susan", "Steven", "Stephanie", "Scott", "Sandra",
-    "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany", "Terry", "Tamara",
-    "Victor", "Victoria", "Vincent", "Virginia", "William", "Wendy", "Walter", "Whitney",
-    "Zachary", "Zoe"
+    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda","Arthur", "Alice", "Benjamin", "Barbara",
+    "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda","Christopher", "Catherine", "Charles", "Carol",
+    "Christian", "Christina", "Carl", "Cynthia", "David", "Daniel", "Diana", "Donna", "Dennis",
+    "Deborah", "Douglas", "Danielle", "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn",
+    "Eugene", "Emma", "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald", "Gary",
+    "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard", "Hazel", "Ian", "Isabella",
+    "Jack", "Jessica", "James", "Jennifer", "John", "Julia", "Joseph", "Joan","Joshua" "Judith",
+    "Justin", "Joyce", "Jordan", "Jacqueline", "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine",
+    "Kyle","Kelly", "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa", "Logan", "Lauren", "Michael",
+    "Mary", "Matthew", "Margaret", "Mark", "Melissa", "Mason", "Michelle",
+    "Nicholas","Nancy", "Nathan", "Nicole", "Noah", "Natalie", "Neil", "Naomi", "Oliver", "Olivia", "Patrick",
+    "Patricia", "Peter", "Pamela", "Paul", "Paula", "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth",
+    "Ronald", "Rose", "Samuel", "Sarah", "Stephen", "Susan", "Steven","Stephanie", "Scott", "Sandra",
+    "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany", "Terry", "Tamara", "Victor","Victoria",
+    "Vincent", "Virginia", "William", "Wendy", "Walter", "Whitney", "Zachary", "Zoe",
 ]
 
 DEFAULT_LAST_NAMES = [
-    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
-    "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas",
-    "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White",
-    "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young",
-    "Allen", "King", "Wright", "Scott", "Torres", "Nguyen", "Hill", "Flores",
-    "Green", "Adams", "Nelson", "Baker", "Hall", "Rivera", "Campbell", "Mitchell",
-    "Carter", "Roberts", "Gomez", "Phillips", "Evans", "Turner", "Diaz", "Parker",
-    "Cruz", "Edwards", "Collins", "Reyes", "Stewart", "Morris", "Morales", "Murphy",
-    "Cook", "Rogers", "Gutierrez", "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey",
-    "Reed", "Kelly", "Howard", "Ramos", "Kim", "Cox", "Ward", "Richardson",
-    "Watson", "Brooks", "Chavez", "Wood", "James", "Bennett", "Gray", "Mendoza",
-    "Ruiz", "Hughes", "Price", "Alvarez", "Castillo", "Sanders", "Patel", "Myers",
-    "Long", "Ross", "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell",
-    "Sullivan", "Bell", "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher",
-    "Vasquez", "Simmons", "Romero", "Jordan", "Patterson", "Alexander", "Hamilton", "Graham",
-    "Reynolds", "Griffin", "Wallace", "More", "West", "Cole", "Hayes", "Bryant",
-    "Herrera", "Gibson", "Ellis", "Tran", "Medina", "Aguilar", "Stevens", "Murray",
-    "Ford", "Castro", "Marshall", "Owens", "Harrison", "Fernandez", "McDonald", "Woods"
+    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez",
+    "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor",
+    "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White", "Harris", "Sanchez",
+    "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young", "Allen", "King", "Wright",
+    "Scott", "Torres", "Nguyen", "Hill", "Flores", "Green", "Adams", "Nelson", "Baker",
+    "Hall", "Rivera", "Campbell", "Mitchell", "Carter", "Roberts", "Gomez", "Phillips",
+    "Evans", "Turner", "Diaz", "Parker", "Cruz", "Edwards", "Collins", "Reyes",
+    "Stewart", "Morris", "Morales", "Murphy", "Cook", "Rogers", "Gutierrez",
+    "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey", "Reed", "Kelly", "Howard",
+    "Ramos", "Kim", "Cox", "Ward", "Richardson", "Watson", "Brooks", "Chavez", "Wood",
+    "James", "Bennett", "Gray", "Mendoza", "Ruiz", "Hughes", "Price", "Alvarez", "Castillo",
+    "Sanders", "Patel", "Myers", "Long", "Ross",
+    "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell",
+    "Sullivan", "Bell", "Coleman", "Butler", "Henderson",
+    "Barnes", "Gonzales", "Fisher", "Vasquez", "Simmons", "Romero", "Jordan",
+    "Patterson", "Alexander", "Hamilton", "Graham", "Reynolds", "Griffin", "Wallace",
+    "More", "West", "Cole", "Hayes", "Bryant", "Herrera", "Gibson", "Ellis", "Tran",
+    "Medina", "Aguilar", "Stevens", "Murray", "Ford",
+    "Castro", "Marshall", "Owens", "Harrison", "Fernandez", "McDonald", "Woods",
 ]
 
 
@@ -274,10 +272,14 @@ class DataGenerator:
             outliers = np.random.uniform(low, high, size=count)
         else:
             mean = float(
-                params.get("mean", np.mean(sample_data) if len(sample_data) > 0 else 0.0)
+                params.get(
+                    "mean", np.mean(sample_data) if len(sample_data) > 0 else 0.0
+                )
             )
             std_dev = float(
-                params.get("std_dev", np.std(sample_data) if len(sample_data) > 0 else 1.0)
+                params.get(
+                    "std_dev", np.std(sample_data) if len(sample_data) > 0 else 1.0
+                )
             )
             scale = std_dev if std_dev > 0 else (abs(mean) if mean != 0 else 10.0)
 
@@ -603,6 +605,164 @@ class DataGenerator:
 
         return saved_files
 
+    @staticmethod
+    def _map_sql_type(field: dict) -> str:
+        """Maps schema type to ANSI / PostgreSQL DDL type using match/case."""
+        field_type = str(field.get("type", "string")).lower()
+        match field_type:
+            case "uuid":
+                return "UUID"
+            case "integer":
+                return "BIGINT"
+            case "decimal" | "float":
+                return "NUMERIC(15, 2)"
+            case "boolean":
+                return "BOOLEAN"
+            case "datetime":
+                return "TIMESTAMP"
+            case _:
+                return "TEXT"
+
+    @staticmethod
+    def _format_sql_value(val: Any) -> str:
+        """Formats scalar values for SQL INSERT statements using match/case."""
+        if val is None or pd.isna(val):
+            return "NULL"
+        match val:
+            case bool():
+                return "TRUE" if val else "FALSE"
+            case int() | np.integer():
+                return str(val)
+            case float() | np.floating():
+                return str(val)
+            case _:
+                escaped = str(val).replace("'", "''")
+                return f"'{escaped}'"
+
+    def save_sql(
+        self,
+        output_dir: Path | str | None = None,
+        chunk_size: int = 5000,
+        create_zip: bool = True,
+    ) -> list[Path]:
+        """
+        Generates ready-to-use Relational Database dump (dump.sql with DDL & DML)
+        and an automated restore script (import_sql.sh).
+        """
+        out_dir = (
+            Path(output_dir)
+            if output_dir
+            else Path(__file__).resolve().parent.parent / "output"
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        db_name = self.config.get(
+            "database_name", self.config.get("project_name", "relational_db")
+        )
+        saved_files = []
+        dump_file = out_dir / f"{db_name}.sql"
+
+        with open(dump_file, "w", encoding="utf-8") as f:
+            f.write("-- Zero Data Generator: PostgreSQL / ANSI SQL Dump\n")
+            f.write(f"-- Database: {db_name}\n\n")
+            f.write("BEGIN;\n\n")
+
+            # 1. DDL: Create tables in topological DAG order
+            for table in self.tables:
+                table_name = table.get("name", "table")
+                fields = table.get("fields", [])
+                cols_def = []
+                fk_constraints = []
+
+                for field in fields:
+                    f_name = field.get("name")
+                    f_sql_type = self._map_sql_type(field)
+                    is_pk = bool(field.get("primary_key"))
+                    col_str = f'    "{f_name}" {f_sql_type}'
+                    if is_pk:
+                        col_str += " PRIMARY KEY"
+                    cols_def.append(col_str)
+
+                    if field.get("generator") == "foreign_key":
+                        params = field.get("params", {})
+                        p_table = params.get("parent_table")
+                        p_field = params.get("parent_field", "id")
+                        if p_table:
+                            fk_constraints.append(
+                                f'    CONSTRAINT "fk_{table_name}_{f_name}" FOREIGN KEY ("{f_name}") REFERENCES "{p_table}" ("{p_field}") ON DELETE CASCADE'
+                            )
+
+                all_defs = cols_def + fk_constraints
+                f.write(f'CREATE TABLE IF NOT EXISTS "{table_name}" (\n')
+                f.write(",\n".join(all_defs))
+                f.write("\n);\n\n")
+
+            # 2. DML: Stream batch INSERT INTO in topological DAG order
+            for table in self.tables:
+                table_name = table.get("name", "table")
+                fields = table.get("fields", [])
+                col_names = [f.get("name") for f in fields if f.get("name")]
+                cols_header = ", ".join(f'"{c}"' for c in col_names)
+                total_rows = int(table.get("rows_count", 1000))
+
+                rows_generated = 0
+                while rows_generated < total_rows:
+                    current_chunk_size = min(chunk_size, total_rows - rows_generated)
+                    df = self.generate_chunk(table, current_chunk_size)
+                    records = df.replace({np.nan: None, pd.NA: None}).to_dict(
+                        orient="records"
+                    )
+                    if records:
+                        f.write(f'INSERT INTO "{table_name}" ({cols_header}) VALUES\n')
+                        row_strings = []
+                        for rec in records:
+                            val_strings = [
+                                self._format_sql_value(rec.get(c)) for c in col_names
+                            ]
+                            row_strings.append(f"  ({', '.join(val_strings)})")
+                        f.write(",\n".join(row_strings))
+                        f.write(";\n\n")
+
+                    rows_generated += current_chunk_size
+
+            f.write("COMMIT;\n")
+
+        saved_files.append(dump_file)
+
+        # Generate import_sql.sh restore script for client
+        script_file = out_dir / "import_sql.sh"
+        script_lines = [
+            "#!/usr/bin/env bash",
+            f"# PostgreSQL Relational Database Restore Script for '{db_name}'",
+            "set -e",
+            "",
+            f'DB_NAME="${{POSTGRES_DB:-{db_name}}}"',
+            'DB_USER="${POSTGRES_USER:-postgres}"',
+            'DB_HOST="${POSTGRES_HOST:-localhost}"',
+            'DB_PORT="${POSTGRES_PORT:-5432}"',
+            "",
+            'echo "Checking database existence..."',
+            'psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -tc "SELECT 1 FROM pg_database WHERE datname = '
+            "$DB_NAME"
+            '" | grep -q 1 || psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -c "CREATE DATABASE "$DB_NAME""',
+            "",
+            f'echo "Restoring {dump_file.name} into $DB_NAME..."',
+            f'psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -f "{dump_file.name}"',
+            'echo "Done! Relational database successfully restored."',
+            "",
+        ]
+        script_file.write_text("\n".join(script_lines), encoding="utf-8")
+        script_file.chmod(0o755)
+        saved_files.append(script_file)
+
+        if create_zip:
+            zip_path = out_dir / f"{db_name}_sql.zip"
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+                for file_path in saved_files:
+                    zipf.write(file_path, arcname=file_path.name)
+            return [zip_path] + saved_files
+
+        return saved_files
+
     def save(
         self,
         output_dir: Path | str | None = None,
@@ -623,10 +783,18 @@ class DataGenerator:
         )
 
         match str(resolved_format).lower():
-            case "nosql" | "json" | "mongodb" | "database":
+            case "nosql" | "json" | "mongodb":
                 return self.save_nosql(
                     output_dir=output_dir,
                     chunk_size=chunk_size,
+                    create_zip=True,
+                )
+            case (
+                "sql" | "postgres" | "postgresql" | "relational" | "rdbms" | "database"
+            ):
+                return self.save_sql(
+                    output_dir=output_dir,
+                    chunk_size=min(chunk_size, 5000),
                     create_zip=True,
                 )
             case _:
@@ -661,7 +829,19 @@ def main():
     parser.add_argument(
         "--format",
         default=None,
-        choices=["csv", "nosql", "json", "mongodb", "database", "dataset"],
+        choices=[
+            "csv",
+            "nosql",
+            "json",
+            "mongodb",
+            "database",
+            "dataset",
+            "sql",
+            "postgres",
+            "postgresql",
+            "relational",
+            "rdbms",
+        ],
         help="Output format: csv/dataset or nosql/mongodb/database (defaults to config field if omitted)",
     )
     parser.add_argument(
@@ -729,17 +909,31 @@ def main():
                 null_probability=args.inject_nulls,
                 outlier_probability=args.inject_outliers,
             )
-        out_target = Path(args.output_dir or "output") / f"augmented_{Path(args.augment).name}"
+        out_target = (
+            Path(args.output_dir or "output") / f"augmented_{Path(args.augment).name}"
+        )
         saved_path = aug.save(out_target)
         print(f"Augmented dataset saved -> {saved_path}")
         return
 
     if args.validate_ks:
         file_path, col_name, dist_name = args.validate_ks
-        df = pd.read_json(file_path, lines=True) if file_path.endswith('.json') else pd.read_csv(file_path)
+        df = (
+            pd.read_json(file_path, lines=True)
+            if file_path.endswith(".json")
+            else pd.read_csv(file_path)
+        )
         col_data = df[col_name].dropna().astype(float).values
-        params = {'mean': float(np.mean(col_data)), 'std_dev': float(np.std(col_data)), 'min': float(np.min(col_data)), 'max': float(np.max(col_data)), 'scale': float(np.mean(col_data))}
-        res = StatisticalValidator.verify_kolmogorov_smirnov(col_data, dist_name, params)
+        params = {
+            "mean": float(np.mean(col_data)),
+            "std_dev": float(np.std(col_data)),
+            "min": float(np.min(col_data)),
+            "max": float(np.max(col_data)),
+            "scale": float(np.mean(col_data)),
+        }
+        res = StatisticalValidator.verify_kolmogorov_smirnov(
+            col_data, dist_name, params
+        )
         print(f"KS Test for {col_name} against {dist_name}:")
         print(f"  Statistic: {res['statistic']:.4f}")
         print(f"  P-value:   {res['p_value']:.4e}")

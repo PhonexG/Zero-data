@@ -1,55 +1,145 @@
 {
-  "table_name": "data",
-  "rows_count": 100000,
-
-  "fields": [
+  "project_name": "zero_data_demo",
+  "format": "csv",
+  "tables": [
     {
-      "name": "id",
-      "type": "uuid",
-      "generator": "unique_id"
+      "name": "users",
+      "rows_count": 50,
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "primary_key": true
+        },
+        {
+          "name": "full_name",
+          "type": "string",
+          "generator": "random_name"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "registered_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
     },
-
     {
-      "name": "full_name",
-      "type": "string",
-      "generator": "random_name_dict"
+      "name": "orders",
+      "rows_count": 150,
+      "correlations": [
+        {
+          "field1": "total_amount",
+          "field2": "discount_rate",
+          "coefficient": -0.65
+        }
+      ],
+      "fields": [
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "primary_key": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "users",
+            "parent_field": "user_id",
+            "distribution": "pareto"
+          }
+        },
+        {
+          "name": "total_amount",
+          "type": "decimal",
+          "generator": "lognormal",
+          "mean": 4.5,
+          "std_dev": 0.6,
+          "edge_cases": {
+            "null_probability": 0.04,
+            "outlier_probability": 0.03,
+            "severity": "extreme",
+            "outlier_side": "positive"
+          }
+        },
+        {
+          "name": "discount_rate",
+          "type": "decimal",
+          "generator": "beta",
+          "alpha": 2.0,
+          "beta": 8.0
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Completed": 0.70,
+            "Pending": 0.20,
+            "Cancelled": 0.10
+          }
+        },
+        {
+          "name": "is_priority",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.25
+          }
+        },
+        {
+          "name": "ordered_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
     },
-
     {
-      "name": "age",
-      "type": "integer",
-      "generator": "normal_distribution",
-      "params": {
-        "mean": 35,
-        "std_dev": 10,
-        "min": 18,
-        "max": 80
-      }
-    },
-
-    {
-      "name": "gender",
-      "type": "string",
-      "generator": "weighted_choice",
-      "params": {
-        "Male": 0.48,
-        "Female": 0.52
-      }
-    },
-
-    {
-      "name": "balance_usd",
-      "type": "decimal",
-      "generator": "normal_distribution",
-      "params": {
-        "mean": 5000.0,
-        "std_dev": 2500.0,
-        "min": 0.0
-      },
-      "edge_cases": {
-        "null_probability": 0.05,
-        "outlier_probability": 0.01
-      }
+      "name": "order_items",
+      "rows_count": 300,
+      "fields": [
+        {
+          "name": "item_id",
+          "type": "uuid",
+          "primary_key": true
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "orders",
+            "parent_field": "order_id"
+          }
+        },
+        {
+          "name": "product_description",
+          "type": "string",
+          "generator": "sentence"
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "generator": "uniform",
+          "min": 1,
+          "max": 10
+        },
+        {
+          "name": "unit_price",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 45.0,
+          "std_dev": 12.0,
+          "min": 5.0
+        }
+      ]
     }
   ]
 }

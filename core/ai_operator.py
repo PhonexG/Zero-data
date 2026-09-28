@@ -190,7 +190,7 @@ class LMTransformerOperator:
 
                 # Feedback schema errors to model for revision
                 correction_prompt = (
-                    f"Your generated JSON had schema validation errors:\n"
+                    "Your generated JSON had schema validation errors:\n"
                     + "\n".join(f"- {e}" for e in errors)
                     + "\nPlease correct the configuration and return the valid JSON ONLY."
                 )
