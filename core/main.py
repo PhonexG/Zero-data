@@ -32,8 +32,12 @@ try:
     from core.rag import RecipeRetriever
     from core.relations import DependencyResolver, PrimaryKeyRegistry
     from core.schema import SchemaValidator
+    from core.augmenter import DatasetAugmenter
+    from core.validator import StatisticalValidator
 except ImportError:
     from ai_operator import AIOperator
+    from augmenter import DatasetAugmenter
+    from validator import StatisticalValidator
     from correlations import CopulaEngine
     from distributions import (
         DistributionSampler,
@@ -677,8 +681,71 @@ def main():
         action="store_true",
         help="Output generated config without writing CSVs",
     )
+    parser.add_argument(
+        "--augment",
+        default=None,
+        help="Path to existing dataset CSV/JSON to augment with rows or edge cases",
+    )
+    parser.add_argument(
+        "--add-rows",
+        type=int,
+        default=0,
+        help="Number of synthetic rows to append when augmenting existing dataset",
+    )
+    parser.add_argument(
+        "--inject-column",
+        default=None,
+        help="Target column in existing dataset to inject edge cases into",
+    )
+    parser.add_argument(
+        "--inject-outliers",
+        type=float,
+        default=0.0,
+        help="Outlier probability to inject into target column (0.0 to 1.0)",
+    )
+    parser.add_argument(
+        "--inject-nulls",
+        type=float,
+        default=0.0,
+        help="Null probability to inject into target column (0.0 to 1.0)",
+    )
+    parser.add_argument(
+        "--validate-ks",
+        nargs=3,
+        metavar=("FILE", "COLUMN", "DIST"),
+        default=None,
+        help="Run Kolmogorov-Smirnov goodness-of-fit test on file column against dist (normal, uniform, lognormal, expon)",
+    )
 
     args = parser.parse_args()
+
+    if args.augment:
+        aug = DatasetAugmenter(args.augment)
+        if args.add_rows > 0:
+            aug.append_synthetic_rows(args.add_rows)
+        if args.inject_column:
+            aug.inject_edge_cases(
+                column=args.inject_column,
+                null_probability=args.inject_nulls,
+                outlier_probability=args.inject_outliers,
+            )
+        out_target = Path(args.output_dir or "output") / f"augmented_{Path(args.augment).name}"
+        saved_path = aug.save(out_target)
+        print(f"Augmented dataset saved -> {saved_path}")
+        return
+
+    if args.validate_ks:
+        file_path, col_name, dist_name = args.validate_ks
+        df = pd.read_json(file_path, lines=True) if file_path.endswith('.json') else pd.read_csv(file_path)
+        col_data = df[col_name].dropna().astype(float).values
+        params = {'mean': float(np.mean(col_data)), 'std_dev': float(np.std(col_data)), 'min': float(np.min(col_data)), 'max': float(np.max(col_data)), 'scale': float(np.mean(col_data))}
+        res = StatisticalValidator.verify_kolmogorov_smirnov(col_data, dist_name, params)
+        print(f"KS Test for {col_name} against {dist_name}:")
+        print(f"  Statistic: {res['statistic']:.4f}")
+        print(f"  P-value:   {res['p_value']:.4e}")
+        print(f"  Result:    {'PASSED' if res['passed'] else 'REJECTED'}")
+        return
+
     retriever = RecipeRetriever()
 
     if args.list_recipes:
