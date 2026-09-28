@@ -1,20 +1,21 @@
 r"""
 Zero Data Generator: Core Mathematical Engine & CLI.
-Vectorized data generator supporting multi-table DAGs, correlations, anomalies, and streaming CSV generation.
+Vectorized data generator supporting multi-table DAGs, correlations, anomalies, and streaming CSV/NoSQL generation.
 
 Notes:
 [1] Streams chunks to CSV in append mode to keep RAM usage constant.
 [2] Enforces referential integrity by caching parent PKs in memory.
 [3] Samples null and outlier masks on orthogonal index subsets.
 [4] Uses Python 3.10+ match/case pattern matching instead of elif or lambdas.
+[5] Generates ready-to-use NoSQL MongoDB database dump (.json + import script).
 """
 
 import argparse
 import json
+from pathlib import Path
 import sys
 import uuid
 import zipfile
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -33,305 +34,56 @@ try:
 except ImportError:
     from ai_operator import AIOperator
     from correlations import CopulaEngine
-    from distributions import DistributionSampler, TextSampler, format_numeric_output
+    from distributions import (
+        DistributionSampler,
+        TextSampler,
+        format_numeric_output,
+    )
     from rag import RecipeRetriever
     from relations import DependencyResolver, PrimaryKeyRegistry
     from schema import SchemaValidator
 
 DEFAULT_FIRST_NAMES = [
-    "Alexander",
-    "Anna",
-    "Andrew",
-    "Ashley",
-    "Anthony",
-    "Amanda",
-    "Arthur",
-    "Alice",
-    "Benjamin",
-    "Barbara",
-    "Brian",
-    "Betty",
-    "Brandon",
-    "Beverly",
-    "Bruce",
-    "Brenda",
-    "Christopher",
-    "Catherine",
-    "Charles",
-    "Carol",
-    "Christian",
-    "Christina",
-    "Carl",
-    "Cynthia",
-    "David",
-    "Daniel",
-    "Diana",
-    "Donna",
-    "Dennis",
-    "Deborah",
-    "Douglas",
-    "Danielle",
-    "Edward",
-    "Elizabeth",
-    "Eric",
-    "Emily",
-    "Ethan",
-    "Evelyn",
-    "Eugene",
-    "Emma",
-    "Frank",
-    "Frances",
-    "George",
-    "Gloria",
-    "Gregory",
-    "Grace",
-    "Gerald",
-    "Gary",
-    "Henry",
-    "Helen",
-    "Harold",
-    "Hannah",
-    "Heather",
-    "Harry",
-    "Howard",
-    "Hazel",
-    "Ian",
-    "Isabella",
-    "Jack",
-    "Jessica",
-    "James",
-    "Jennifer",
-    "John",
-    "Julia",
-    "Joseph",
-    "Joan",
-    "Joshua",
-    "Judith",
-    "Justin",
-    "Joyce",
-    "Jordan",
-    "Jacqueline",
-    "Kevin",
-    "Karen",
-    "Keith",
-    "Kathleen",
-    "Kenneth",
-    "Katherine",
-    "Kyle",
-    "Kelly",
-    "Lucas",
-    "Laura",
-    "Lawrence",
-    "Linda",
-    "Louis",
-    "Lisa",
-    "Logan",
-    "Lauren",
-    "Michael",
-    "Mary",
-    "Matthew",
-    "Margaret",
-    "Mark",
-    "Melissa",
-    "Mason",
-    "Michelle",
-    "Nicholas",
-    "Nancy",
-    "Nathan",
-    "Nicole",
-    "Noah",
-    "Natalie",
-    "Neil",
-    "Naomi",
-    "Oliver",
-    "Olivia",
-    "Patrick",
-    "Patricia",
-    "Peter",
-    "Pamela",
-    "Paul",
-    "Paula",
-    "Richard",
-    "Rachel",
-    "Robert",
-    "Rebecca",
-    "Raymond",
-    "Ruth",
-    "Ronald",
-    "Rose",
-    "Samuel",
-    "Sarah",
-    "Stephen",
-    "Susan",
-    "Steven",
-    "Stephanie",
-    "Scott",
-    "Sandra",
-    "Thomas",
-    "Teresa",
-    "Timothy",
-    "Tara",
-    "Tyler",
-    "Tiffany",
-    "Terry",
-    "Tamara",
-    "Victor",
-    "Victoria",
-    "Vincent",
-    "Virginia",
-    "William",
-    "Wendy",
-    "Walter",
-    "Whitney",
-    "Zachary",
-    "Zoe",
+    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda", "Arthur", "Alice",
+    "Benjamin", "Barbara", "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda",
+    "Christopher", "Catherine", "Charles", "Carol", "Christian", "Christina", "Carl", "Cynthia",
+    "David", "Daniel", "Diana", "Donna", "Dennis", "Deborah", "Douglas", "Danielle",
+    "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn", "Eugene", "Emma",
+    "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald", "Gary",
+    "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard", "Hazel",
+    "Ian", "Isabella", "Jack", "Jessica", "James", "Jennifer", "John", "Julia",
+    "Joseph", "Joan", "Joshua", "Judith", "Justin", "Joyce", "Jordan", "Jacqueline",
+    "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine", "Kyle", "Kelly",
+    "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa", "Logan", "Lauren",
+    "Michael", "Mary", "Matthew", "Margaret", "Mark", "Melissa", "Mason", "Michelle",
+    "Nicholas", "Nancy", "Nathan", "Nicole", "Noah", "Natalie", "Neil", "Naomi",
+    "Oliver", "Olivia", "Patrick", "Patricia", "Peter", "Pamela", "Paul", "Paula",
+    "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth", "Ronald", "Rose",
+    "Samuel", "Sarah", "Stephen", "Susan", "Steven", "Stephanie", "Scott", "Sandra",
+    "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany", "Terry", "Tamara",
+    "Victor", "Victoria", "Vincent", "Virginia", "William", "Wendy", "Walter", "Whitney",
+    "Zachary", "Zoe"
 ]
 
 DEFAULT_LAST_NAMES = [
-    "Smith",
-    "Johnson",
-    "Williams",
-    "Brown",
-    "Jones",
-    "Garcia",
-    "Miller",
-    "Davis",
-    "Rodriguez",
-    "Martinez",
-    "Hernandez",
-    "Lopez",
-    "Gonzalez",
-    "Wilson",
-    "Anderson",
-    "Thomas",
-    "Taylor",
-    "Moore",
-    "Jackson",
-    "Martin",
-    "Lee",
-    "Perez",
-    "Thompson",
-    "White",
-    "Harris",
-    "Sanchez",
-    "Clark",
-    "Ramirez",
-    "Lewis",
-    "Robinson",
-    "Walker",
-    "Young",
-    "Allen",
-    "King",
-    "Wright",
-    "Scott",
-    "Torres",
-    "Nguyen",
-    "Hill",
-    "Flores",
-    "Green",
-    "Adams",
-    "Nelson",
-    "Baker",
-    "Hall",
-    "Rivera",
-    "Campbell",
-    "Mitchell",
-    "Carter",
-    "Roberts",
-    "Gomez",
-    "Phillips",
-    "Evans",
-    "Turner",
-    "Diaz",
-    "Parker",
-    "Cruz",
-    "Edwards",
-    "Collins",
-    "Reyes",
-    "Stewart",
-    "Morris",
-    "Morales",
-    "Murphy",
-    "Cook",
-    "Rogers",
-    "Gutierrez",
-    "Ortiz",
-    "Morgan",
-    "Cooper",
-    "Peterson",
-    "Bailey",
-    "Reed",
-    "Kelly",
-    "Howard",
-    "Ramos",
-    "Kim",
-    "Cox",
-    "Ward",
-    "Richardson",
-    "Watson",
-    "Brooks",
-    "Chavez",
-    "Wood",
-    "James",
-    "Bennett",
-    "Gray",
-    "Mendoza",
-    "Ruiz",
-    "Hughes",
-    "Price",
-    "Alvarez",
-    "Castillo",
-    "Sanders",
-    "Patel",
-    "Myers",
-    "Long",
-    "Ross",
-    "Foster",
-    "Jimenez",
-    "Powell",
-    "Jenkins",
-    "Perry",
-    "Russell",
-    "Sullivan",
-    "Bell",
-    "Coleman",
-    "Butler",
-    "Henderson",
-    "Barnes",
-    "Gonzales",
-    "Fisher",
-    "Vasquez",
-    "Simmons",
-    "Romero",
-    "Jordan",
-    "Patterson",
-    "Alexander",
-    "Hamilton",
-    "Graham",
-    "Reynolds",
-    "Griffin",
-    "Wallace",
-    "More",
-    "West",
-    "Cole",
-    "Hayes",
-    "Bryant",
-    "Herrera",
-    "Gibson",
-    "Ellis",
-    "Tran",
-    "Medina",
-    "Aguilar",
-    "Stevens",
-    "Murray",
-    "Ford",
-    "Castro",
-    "Marshall",
-    "Owens",
-    "Harrison",
-    "Fernandez",
-    "McDonald",
-    "Woods",
+    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
+    "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas",
+    "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White",
+    "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young",
+    "Allen", "King", "Wright", "Scott", "Torres", "Nguyen", "Hill", "Flores",
+    "Green", "Adams", "Nelson", "Baker", "Hall", "Rivera", "Campbell", "Mitchell",
+    "Carter", "Roberts", "Gomez", "Phillips", "Evans", "Turner", "Diaz", "Parker",
+    "Cruz", "Edwards", "Collins", "Reyes", "Stewart", "Morris", "Morales", "Murphy",
+    "Cook", "Rogers", "Gutierrez", "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey",
+    "Reed", "Kelly", "Howard", "Ramos", "Kim", "Cox", "Ward", "Richardson",
+    "Watson", "Brooks", "Chavez", "Wood", "James", "Bennett", "Gray", "Mendoza",
+    "Ruiz", "Hughes", "Price", "Alvarez", "Castillo", "Sanders", "Patel", "Myers",
+    "Long", "Ross", "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell",
+    "Sullivan", "Bell", "Coleman", "Butler", "Henderson", "Barnes", "Gonzales", "Fisher",
+    "Vasquez", "Simmons", "Romero", "Jordan", "Patterson", "Alexander", "Hamilton", "Graham",
+    "Reynolds", "Griffin", "Wallace", "More", "West", "Cole", "Hayes", "Bryant",
+    "Herrera", "Gibson", "Ellis", "Tran", "Medina", "Aguilar", "Stevens", "Murray",
+    "Ford", "Castro", "Marshall", "Owens", "Harrison", "Fernandez", "McDonald", "Woods"
 ]
 
 
@@ -517,14 +269,10 @@ class DataGenerator:
             outliers = np.random.uniform(low, high, size=count)
         else:
             mean = float(
-                params.get(
-                    "mean", np.mean(sample_data) if len(sample_data) > 0 else 0.0
-                )
+                params.get("mean", np.mean(sample_data) if len(sample_data) > 0 else 0.0)
             )
             std_dev = float(
-                params.get(
-                    "std_dev", np.std(sample_data) if len(sample_data) > 0 else 1.0
-                )
+                params.get("std_dev", np.std(sample_data) if len(sample_data) > 0 else 1.0)
             )
             scale = std_dev if std_dev > 0 else (abs(mean) if mean != 0 else 10.0)
 
@@ -740,19 +488,18 @@ class DataGenerator:
         total_rows = int(first_table.get("rows_count", 1000))
         return table_name, self.generate_chunk(first_table, total_rows)
 
-    def save(
+    def save_csv(
         self,
         output_dir: Path | str | None = None,
         chunk_size: int = 50000,
         create_zip: bool = False,
     ) -> list[Path]:
-        """Streams tables to CSV in chunks [1]. Optionally creates a zip archive for multi-table datasets."""
-        if output_dir:
-            out_dir = Path(output_dir)
-        else:
-            project_root = Path(__file__).resolve().parent.parent
-            out_dir = project_root / "output"
-
+        """Streams tables to CSV in chunks [1]."""
+        out_dir = (
+            Path(output_dir)
+            if output_dir
+            else Path(__file__).resolve().parent.parent / "output"
+        )
         out_dir.mkdir(parents=True, exist_ok=True)
         saved_files = []
 
@@ -771,7 +518,6 @@ class DataGenerator:
                 current_chunk_size = min(chunk_size, total_rows - rows_generated)
                 df = self.generate_chunk(table, current_chunk_size)
                 df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
-
                 rows_generated += current_chunk_size
                 is_first_chunk = False
 
@@ -786,16 +532,105 @@ class DataGenerator:
 
         return saved_files
 
+    def save_nosql(
+        self,
+        output_dir: Path | str | None = None,
+        chunk_size: int = 50000,
+        create_zip: bool = True,
+    ) -> list[Path]:
+        """
+        Generates ready-to-use NoSQL MongoDB collection dump files (.json)
+        and an automated restore script (import.sh) [5].
+        """
+        out_dir = (
+            Path(output_dir)
+            if output_dir
+            else Path(__file__).resolve().parent.parent / "output"
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        db_name = self.config.get(
+            "database_name", self.config.get("project_name", "nosql_db")
+        )
+        saved_files = []
+        import_commands = [
+            "#!/usr/bin/env bash",
+            f"# MongoDB NoSQL Restore Script for database '{db_name}'",
+            "set -e",
+            "",
+        ]
+
+        for table in self.tables:
+            table_name = table.get("name", "collection")
+            total_rows = int(table.get("rows_count", 1000))
+            output_file = out_dir / f"{table_name}.json"
+
+            if output_file.exists():
+                output_file.unlink()
+
+            rows_generated = 0
+            with open(output_file, "w", encoding="utf-8") as f:
+                while rows_generated < total_rows:
+                    current_chunk_size = min(chunk_size, total_rows - rows_generated)
+                    df = self.generate_chunk(table, current_chunk_size)
+                    records = df.replace({np.nan: None, pd.NA: None}).to_dict(
+                        orient="records"
+                    )
+                    for rec in records:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    rows_generated += current_chunk_size
+
+            saved_files.append(output_file)
+            import_commands.append(
+                f'mongoimport --uri="mongodb://localhost:27017" --db="{db_name}" --collection="{table_name}" --file="{table_name}.json"'
+            )
+
+        script_file = out_dir / "import.sh"
+        script_file.write_text("\n".join(import_commands) + "\n", encoding="utf-8")
+        script_file.chmod(0o755)
+        saved_files.append(script_file)
+
+        if create_zip:
+            zip_path = out_dir / f"{db_name}_mongodb.zip"
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+                for file_path in saved_files:
+                    zipf.write(file_path, arcname=file_path.name)
+            return [zip_path] + saved_files
+
+        return saved_files
+
+    def save(
+        self,
+        output_dir: Path | str | None = None,
+        chunk_size: int = 50000,
+        create_zip: bool = False,
+        export_format: str = "csv",
+    ) -> list[Path]:
+        """Unified save method supporting CSV and NoSQL MongoDB database formats."""
+        match export_format.lower():
+            case "nosql" | "json" | "mongodb":
+                return self.save_nosql(
+                    output_dir=output_dir,
+                    chunk_size=chunk_size,
+                    create_zip=True,
+                )
+            case _:
+                return self.save_csv(
+                    output_dir=output_dir,
+                    chunk_size=chunk_size,
+                    create_zip=create_zip,
+                )
+
 
 def run(
     config: dict | None = None,
     config_path: Path | str | None = None,
     output_dir: Path | str | None = None,
+    export_format: str = "csv",
 ) -> list[Path]:
     generator = DataGenerator(config=config, config_path=config_path)
-    output_files = generator.save(output_dir=output_dir)
-    for table, file_path in zip(generator.tables, output_files):
-        print(f"Generated {table.get('rows_count', 0)} rows -> {file_path}")
+    output_files = generator.save(output_dir=output_dir, export_format=export_format)
+    for file_path in output_files:
+        print(f"Generated -> {file_path}")
     return output_files
 
 
@@ -807,6 +642,12 @@ def main():
     parser = argparse.ArgumentParser(description="Zero Data Generator")
     parser.add_argument("config", nargs="?", default=None, help="Path to config JSON")
     parser.add_argument("-o", "--output-dir", default=None, help="Output directory")
+    parser.add_argument(
+        "--format",
+        default="csv",
+        choices=["csv", "nosql", "json", "mongodb"],
+        help="Output format: csv or nosql (MongoDB collection dump)",
+    )
     parser.add_argument(
         "--recipe", default=None, help="Run directly from domain recipe"
     )
@@ -861,7 +702,12 @@ def main():
             sys.exit(1)
 
     try:
-        run(config=config_dict, config_path=args.config, output_dir=args.output_dir)
+        run(
+            config=config_dict,
+            config_path=args.config,
+            output_dir=args.output_dir,
+            export_format=args.format,
+        )
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
