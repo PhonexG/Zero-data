@@ -24,9 +24,19 @@ class ConfigValidationError(ValueError):
 
 
 GENERATOR_ALIASES = {
-    # UUIDs
+    # UUIDs, Hash IDs and Sequences
     "uuid": "unique_id",
     "unique_id": "unique_id",
+    "hash": "hash_id",
+    "hash_id": "hash_id",
+    "sha256": "hash_id",
+    "md5": "hash_id",
+    "token": "hash_id",
+    "sequence": "sequence",
+    "autoincrement": "sequence",
+    "increment": "sequence",
+    "int_id": "sequence",
+    "serial": "sequence",
     # Names & text
     "name": "random_name_dict",
     "random_name": "random_name_dict",
@@ -69,6 +79,8 @@ GENERATOR_ALIASES = {
 
 TYPE_NORMALIZATION = {
     "uuid": "uuid",
+    "hash": "string",
+    "hash_id": "string",
     "string": "string",
     "text": "string",
     "varchar": "string",
@@ -101,6 +113,11 @@ VALID_EXPORT_FORMATS = {
     "mongodb",
     "json",
     "database",
+    "sql",
+    "postgres",
+    "postgresql",
+    "relational",
+    "rdbms",
 }
 
 
@@ -124,7 +141,9 @@ class SchemaValidator:
                 "boolean": "boolean",
                 "datetime": "datetime_range",
             }
-            field["generator"] = generator_type_defaults.get(field["type"], "semantic_text")
+            field["generator"] = generator_type_defaults.get(
+                field["type"], "semantic_text"
+            )
 
         # Flatten nested params if provided at field root
         params = dict(field.get("params") or {})
@@ -157,7 +176,11 @@ class SchemaValidator:
             return ["Root configuration must be a JSON object."]
 
         # Validate optional target / format fields if present
-        fmt = config.get("format") or config.get("target_type") or config.get("export_format")
+        fmt = (
+            config.get("format")
+            or config.get("target_type")
+            or config.get("export_format")
+        )
         if fmt is not None and str(fmt).lower() not in VALID_EXPORT_FORMATS:
             errors.append(
                 f"Invalid format '{fmt}'. Supported values: {sorted(list(VALID_EXPORT_FORMATS))}"

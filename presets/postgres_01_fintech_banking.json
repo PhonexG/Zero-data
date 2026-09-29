@@ -1,0 +1,179 @@
+{
+  "project_name": "fintech_banking_db",
+  "format": "postgres",
+  "tables": [
+    {
+      "name": "clients",
+      "rows_count": 25,
+      "fields": [
+        {
+          "name": "client_id",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 10001
+          },
+          "primary_key": true
+        },
+        {
+          "name": "full_name",
+          "type": "string",
+          "generator": "random_name"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "credit_score",
+          "type": "integer",
+          "generator": "normal",
+          "mean": 680,
+          "std_dev": 60,
+          "min": 300,
+          "max": 850
+        },
+        {
+          "name": "account_type",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Standard": 0.60,
+            "Premium": 0.30,
+            "PrivateBanking": 0.10
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "bank_accounts",
+      "rows_count": 40,
+      "fields": [
+        {
+          "name": "account_iban",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "sha256",
+            "length": 18,
+            "prefix": "UA89305299"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "client_id",
+          "type": "integer",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "clients",
+            "parent_field": "client_id",
+            "distribution": "pareto"
+          }
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "UAH": 0.60,
+            "USD": 0.25,
+            "EUR": 0.15
+          }
+        },
+        {
+          "name": "balance",
+          "type": "decimal",
+          "generator": "lognormal",
+          "mean": 8.5,
+          "std_dev": 1.2,
+          "min": 0.0,
+          "precision": 2
+        },
+        {
+          "name": "is_blocked",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.05
+          }
+        },
+        {
+          "name": "opened_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "transactions",
+      "rows_count": 100,
+      "correlations": [
+        {
+          "field1": "amount",
+          "field2": "commission_fee",
+          "coefficient": 0.92
+        }
+      ],
+      "fields": [
+        {
+          "name": "tx_id",
+          "type": "uuid",
+          "primary_key": true
+        },
+        {
+          "name": "source_account",
+          "type": "string",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "bank_accounts",
+            "parent_field": "account_iban"
+          }
+        },
+        {
+          "name": "amount",
+          "type": "decimal",
+          "generator": "lognormal",
+          "mean": 6.2,
+          "std_dev": 0.9,
+          "min": 10.0,
+          "precision": 2
+        },
+        {
+          "name": "commission_fee",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 15.0,
+          "std_dev": 5.0,
+          "min": 0.50,
+          "precision": 2
+        },
+        {
+          "name": "channel",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "MobileApp": 0.70,
+            "WebBanking": 0.20,
+            "ATM": 0.10
+          }
+        },
+        {
+          "name": "is_fraud_flagged",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.03
+          }
+        },
+        {
+          "name": "tx_time",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    }
+  ]
+}

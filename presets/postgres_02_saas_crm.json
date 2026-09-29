@@ -1,0 +1,184 @@
+{
+  "project_name": "saas_crm_analytics",
+  "format": "postgres",
+  "tables": [
+    {
+      "name": "organizations",
+      "rows_count": 15,
+      "fields": [
+        {
+          "name": "org_id",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "sha256",
+            "length": 12,
+            "prefix": "ORG_"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "company_name",
+          "type": "string",
+          "generator": "company"
+        },
+        {
+          "name": "country",
+          "type": "string"
+        },
+        {
+          "name": "plan_tier",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Starter": 0.40,
+            "Professional": 0.40,
+            "Enterprise": 0.20
+          }
+        },
+        {
+          "name": "max_seats",
+          "type": "integer",
+          "generator": "weighted_choice",
+          "params": {
+            "5": 0.35,
+            "20": 0.45,
+            "100": 0.20
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "crm_users",
+      "rows_count": 40,
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 501
+          },
+          "primary_key": true
+        },
+        {
+          "name": "org_id",
+          "type": "string",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "organizations",
+            "parent_field": "org_id",
+            "distribution": "pareto"
+          }
+        },
+        {
+          "name": "full_name",
+          "type": "string",
+          "generator": "random_name"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Member": 0.65,
+            "Manager": 0.25,
+            "Owner": 0.10
+          }
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.90
+          }
+        },
+        {
+          "name": "joined_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "subscription_invoices",
+      "rows_count": 80,
+      "correlations": [
+        {
+          "field1": "subtotal_usd",
+          "field2": "tax_amount_usd",
+          "coefficient": 0.88
+        }
+      ],
+      "fields": [
+        {
+          "name": "invoice_id",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "md5",
+            "length": 10,
+            "prefix": "INV-"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "org_id",
+          "type": "string",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "organizations",
+            "parent_field": "org_id"
+          }
+        },
+        {
+          "name": "billed_by_user",
+          "type": "integer",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "crm_users",
+            "parent_field": "user_id"
+          }
+        },
+        {
+          "name": "subtotal_usd",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 350.0,
+          "std_dev": 90.0,
+          "min": 49.0,
+          "precision": 2
+        },
+        {
+          "name": "tax_amount_usd",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 70.0,
+          "std_dev": 18.0,
+          "min": 9.80,
+          "precision": 2
+        },
+        {
+          "name": "payment_status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "PAID": 0.80,
+            "OVERDUE": 0.12,
+            "REFUNDED": 0.08
+          }
+        },
+        {
+          "name": "invoice_date",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    }
+  ]
+}
