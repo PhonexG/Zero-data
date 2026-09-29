@@ -17,6 +17,11 @@ import json
 from pathlib import Path
 import sys
 import uuid
+import os
+import struct
+import time
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import zipfile
 from typing import Any
 
@@ -93,6 +98,21 @@ DEFAULT_LAST_NAMES = [
     "Medina", "Aguilar", "Stevens", "Murray", "Ford", "Castro", "Marshall", "Owens",
     "Harrison", "Fernandez", "McDonald", "Woods",
 ]
+
+def _worker_generate_csv_part(
+    table: dict,
+    part_idx: int,
+    rows_count: int,
+    row_offset: int,
+    out_dir_str: str,
+    config: dict,
+) -> str:
+    """Independent worker generating a deterministic chunk partition without race conditions."""
+    generator = DataGenerator(config=config)
+    df = generator.generate_chunk(table, rows_count, row_offset=row_offset)
+    part_file = Path(out_dir_str) / f".{table.get('name', 'table')}_part_{part_idx}.tmp"
+    df.to_csv(part_file, index=False, header=False)
+    return str(part_file)
 
 class DataGenerator:
     """Core generator executing math sampling, DAG resolution, anomaly injection, and disk streaming."""
@@ -171,6 +191,19 @@ class DataGenerator:
         return [str(uuid.uuid4()) for _ in range(rows_count)]
 
     @staticmethod
+    def generate_objectid(rows_count: int) -> list[str]:
+        """Generates valid 24-character hexadecimal BSON ObjectIds (4B timestamp + 5B machine/pid + 3B counter)."""
+        machine_pid = os.urandom(5)
+        base_counter = int.from_bytes(os.urandom(3), byteorder="big")
+        ids = []
+        now = int(time.time())
+        for i in range(rows_count):
+            counter = (base_counter + i) & 0xFFFFFF
+            raw_b = struct.pack(">I", now) + machine_pid + struct.pack(">I", counter)[1:]
+            ids.append(raw_b.hex())
+        return ids
+
+    @staticmethod
     def generate_hash_id(rows_count: int, params: dict | None = None) -> list[str]:
         """Generates cryptographic or hex hash identifiers (SHA-256, MD5, or custom length)."""
         params = params or {}
@@ -192,12 +225,19 @@ class DataGenerator:
             hashes.append(f"{prefix}{h}")
         return hashes
 
-    def generate_sequence(self, field: dict, rows_count: int) -> np.ndarray:
-        """Generates sequential integer IDs (autoincrement) across chunks."""
+    def generate_sequence(
+        self, field: dict, rows_count: int, row_offset: int | None = None
+    ) -> np.ndarray:
+        """Generates sequential integer IDs (autoincrement) across chunks or parallel workers."""
         field_name = field.get("name", "id")
         params = field.get("params", {})
         start = int(params.get("start", 1))
         step = int(params.get("step", 1))
+        if row_offset is not None:
+            start_val = start + row_offset * step
+            end_val = start_val + rows_count * step
+            return np.arange(start_val, end_val, step, dtype=int)
+
         offset = self._sequence_tracker.get(field_name, 0)
         start_val = start + offset
         end_val = start_val + rows_count * step
@@ -456,6 +496,7 @@ class DataGenerator:
         field: dict,
         rows_count: int,
         u: np.ndarray | None = None,
+        row_offset: int | None = None,
     ) -> pd.Series:
         """Generates a column series using Python 3.10+ match/case."""
         generator_name = field.get("generator", "semantic_text")
@@ -465,10 +506,12 @@ class DataGenerator:
         match generator_name:
             case "unique_id":
                 data = self.generate_uuid(rows_count)
+            case "object_id" | "objectid" | "bson_id":
+                data = self.generate_objectid(rows_count)
             case "hash_id":
                 data = self.generate_hash_id(rows_count, params)
             case "sequence":
-                data = self.generate_sequence(field, rows_count)
+                data = self.generate_sequence(field, rows_count, row_offset=row_offset)
             case "random_name_dict":
                 data = self.generate_random_name_dict(rows_count, params)
             case "normal_distribution":
@@ -500,8 +543,10 @@ class DataGenerator:
 
         return self.apply_edge_cases(data, field, rows_count)
 
-    def generate_chunk(self, table: dict, chunk_size: int) -> pd.DataFrame:
-        """Generates a chunk of rows for a specific table."""
+    def generate_chunk(
+        self, table: dict, chunk_size: int, row_offset: int | None = None
+    ) -> pd.DataFrame:
+        """Generates a chunk of rows for a specific table with coherent geo pairs and correlated marginals."""
         table_name = table.get("name", "data")
         fields = table.get("fields", [])
         correlations_config = table.get("correlations") or self.config.get(
@@ -515,17 +560,46 @@ class DataGenerator:
             available_fields=available_field_names,
         )
 
+        # Detect coherent city / country fields in schema
+        city_field = None
+        country_field = None
+        for f in fields:
+            f_name_lower = str(f.get("name", "")).lower()
+            f_gen = str(f.get("generator", "")).lower()
+            if f_name_lower in ("city", "town") or f_gen == "city":
+                if city_field is None:
+                    city_field = f
+            elif f_name_lower in ("country", "nation") or f_gen == "country":
+                if country_field is None:
+                    country_field = f
+
+        geo_cities = None
+        geo_countries = None
+        if city_field and country_field:
+            edge_cfg = country_field.get("edge_cases") or city_field.get("edge_cases") or {}
+            mismatch_p = float(edge_cfg.get("mismatch_probability", 0.0))
+            geo_cities, geo_countries = TextSampler.sample_geo_pairs(
+                chunk_size, mismatch_probability=mismatch_p
+            )
+
         data = {}
         for field in fields:
             field_name = field.get("name")
             if not field_name:
                 continue
-            u = marginals.get(field_name)
-            series = self.generate_field(field, chunk_size, u=u)
+
+            if field is city_field and geo_cities is not None:
+                series = self.apply_edge_cases(pd.Series(geo_cities), field, chunk_size)
+            elif field is country_field and geo_countries is not None:
+                series = self.apply_edge_cases(pd.Series(geo_countries), field, chunk_size)
+            else:
+                u = marginals.get(field_name)
+                series = self.generate_field(field, chunk_size, u=u, row_offset=row_offset)
+
             data[field_name] = series
 
             is_primary = field.get("primary_key") or (
-                field.get("generator") in ("unique_id", "sequence", "hash_id")
+                field.get("generator") in ("unique_id", "sequence", "hash_id", "object_id", "objectid")
                 and "primary_key" not in field
             )
             if is_primary:
@@ -582,6 +656,48 @@ class DataGenerator:
             return [zip_path] + saved_files
 
         return saved_files
+
+    @staticmethod
+    def _format_bson_record(record: dict, fields: list[dict]) -> dict:
+        """Converts raw record into MongoDB Canonical / Relaxed Extended JSON v2 format."""
+        field_types = {f.get("name"): str(f.get("type", "string")).lower() for f in fields if f.get("name")}
+        field_gens = {f.get("name"): str(f.get("generator", "")).lower() for f in fields if f.get("name")}
+        
+        bson_doc = {}
+        for key, val in record.items():
+            if val is None or pd.isna(val):
+                bson_doc[key] = None
+                continue
+            
+            f_type = field_types.get(key, "string")
+            f_gen = field_gens.get(key, "")
+            
+            # 1. BSON ObjectId
+            if key == "_id" or f_type in ("objectid", "object_id") or f_gen in ("object_id", "objectid", "bson_id"):
+                val_str = str(val)
+                # Ensure 24 hex characters for valid ObjectId
+                if len(val_str) == 24 and all(c in "0123456789abcdefABCDEF" for c in val_str):
+                    bson_doc[key] = {"$oid": val_str.lower()}
+                else:
+                    bson_doc[key] = val_str
+            # 2. BSON ISODate
+            elif f_type == "datetime" or "timestamp" in key.lower() or "_at" in key.lower():
+                val_str = str(val)
+                # Normalize space to ISO-8601 'T' and append 'Z' if missing
+                iso_str = val_str.replace(" ", "T")
+                if not iso_str.endswith("Z"):
+                    iso_str += "Z"
+                bson_doc[key] = {"$date": iso_str}
+            # 3. BSON NumberLong for 64-bit integers
+            elif f_type == "integer" and isinstance(val, (int, np.integer)):
+                if abs(val) > 2147483647:
+                    bson_doc[key] = {"$numberLong": str(val)}
+                else:
+                    bson_doc[key] = int(val)
+            # 4. Standard scalar fields
+            else:
+                bson_doc[key] = val
+        return bson_doc
 
     def save_nosql(
         self,
