@@ -12,6 +12,7 @@ Notes:
 """
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -50,45 +51,48 @@ except ImportError:
     from schema import SchemaValidator
 
 DEFAULT_FIRST_NAMES = [
-    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda","Arthur", "Alice", "Benjamin", "Barbara",
-    "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda","Christopher", "Catherine", "Charles", "Carol",
-    "Christian", "Christina", "Carl", "Cynthia", "David", "Daniel", "Diana", "Donna", "Dennis",
-    "Deborah", "Douglas", "Danielle", "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn",
-    "Eugene", "Emma", "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald", "Gary",
-    "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard", "Hazel", "Ian", "Isabella",
-    "Jack", "Jessica", "James", "Jennifer", "John", "Julia", "Joseph", "Joan","Joshua" "Judith",
-    "Justin", "Joyce", "Jordan", "Jacqueline", "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine",
-    "Kyle","Kelly", "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa", "Logan", "Lauren", "Michael",
-    "Mary", "Matthew", "Margaret", "Mark", "Melissa", "Mason", "Michelle",
-    "Nicholas","Nancy", "Nathan", "Nicole", "Noah", "Natalie", "Neil", "Naomi", "Oliver", "Olivia", "Patrick",
-    "Patricia", "Peter", "Pamela", "Paul", "Paula", "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth",
-    "Ronald", "Rose", "Samuel", "Sarah", "Stephen", "Susan", "Steven","Stephanie", "Scott", "Sandra",
-    "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany", "Terry", "Tamara", "Victor","Victoria",
-    "Vincent", "Virginia", "William", "Wendy", "Walter", "Whitney", "Zachary", "Zoe",
+    "Alexander", "Anna", "Andrew", "Ashley", "Anthony", "Amanda", "Arthur", "Alice",
+    "Benjamin", "Barbara", "Brian", "Betty", "Brandon", "Beverly", "Bruce", "Brenda",
+    "Christopher", "Catherine", "Charles", "Carol", "Christian", "Christina", "Carl",
+    "Cynthia", "David", "Daniel", "Diana", "Donna", "Dennis", "Deborah", "Douglas",
+    "Danielle", "Edward", "Elizabeth", "Eric", "Emily", "Ethan", "Evelyn", "Eugene",
+    "Emma", "Frank", "Frances", "George", "Gloria", "Gregory", "Grace", "Gerald",
+    "Gary", "Henry", "Helen", "Harold", "Hannah", "Heather", "Harry", "Howard",
+    "Hazel", "Ian", "Isabella", "Jack", "Jessica", "James", "Jennifer", "John",
+    "Julia", "Joseph", "Joan", "Joshua", "Judith", "Justin", "Joyce", "Jordan",
+    "Jacqueline", "Kevin", "Karen", "Keith", "Kathleen", "Kenneth", "Katherine",
+    "Kyle", "Kelly", "Lucas", "Laura", "Lawrence", "Linda", "Louis", "Lisa",
+    "Logan", "Lauren", "Michael", "Mary", "Matthew", "Margaret", "Mark", "Melissa",
+    "Mason", "Michelle", "Nicholas", "Nancy", "Nathan", "Nicole", "Noah", "Natalie",
+    "Neil", "Naomi", "Oliver", "Olivia", "Patrick", "Patricia", "Peter", "Pamela",
+    "Paul", "Paula", "Richard", "Rachel", "Robert", "Rebecca", "Raymond", "Ruth",
+    "Ronald", "Rose", "Samuel", "Sarah", "Stephen", "Susan", "Steven", "Stephanie",
+    "Scott", "Sandra", "Thomas", "Teresa", "Timothy", "Tara", "Tyler", "Tiffany",
+    "Terry", "Tamara", "Victor", "Victoria", "Vincent", "Virginia", "William",
+    "Wendy", "Walter", "Whitney", "Zachary", "Zoe",
 ]
 
 DEFAULT_LAST_NAMES = [
-    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez",
-    "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor",
-    "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White", "Harris", "Sanchez",
-    "Clark", "Ramirez", "Lewis", "Robinson", "Walker", "Young", "Allen", "King", "Wright",
-    "Scott", "Torres", "Nguyen", "Hill", "Flores", "Green", "Adams", "Nelson", "Baker",
-    "Hall", "Rivera", "Campbell", "Mitchell", "Carter", "Roberts", "Gomez", "Phillips",
-    "Evans", "Turner", "Diaz", "Parker", "Cruz", "Edwards", "Collins", "Reyes",
-    "Stewart", "Morris", "Morales", "Murphy", "Cook", "Rogers", "Gutierrez",
-    "Ortiz", "Morgan", "Cooper", "Peterson", "Bailey", "Reed", "Kelly", "Howard",
-    "Ramos", "Kim", "Cox", "Ward", "Richardson", "Watson", "Brooks", "Chavez", "Wood",
-    "James", "Bennett", "Gray", "Mendoza", "Ruiz", "Hughes", "Price", "Alvarez", "Castillo",
-    "Sanders", "Patel", "Myers", "Long", "Ross",
-    "Foster", "Jimenez", "Powell", "Jenkins", "Perry", "Russell",
-    "Sullivan", "Bell", "Coleman", "Butler", "Henderson",
-    "Barnes", "Gonzales", "Fisher", "Vasquez", "Simmons", "Romero", "Jordan",
-    "Patterson", "Alexander", "Hamilton", "Graham", "Reynolds", "Griffin", "Wallace",
-    "More", "West", "Cole", "Hayes", "Bryant", "Herrera", "Gibson", "Ellis", "Tran",
-    "Medina", "Aguilar", "Stevens", "Murray", "Ford",
-    "Castro", "Marshall", "Owens", "Harrison", "Fernandez", "McDonald", "Woods",
+    "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
+    "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson",
+    "Thomas", "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson",
+    "White", "Harris", "Sanchez", "Clark", "Ramirez", "Lewis", "Robinson", "Walker",
+    "Young", "Allen", "King", "Wright", "Scott", "Torres", "Nguyen", "Hill",
+    "Flores", "Green", "Adams", "Nelson", "Baker", "Hall", "Rivera", "Campbell",
+    "Mitchell", "Carter", "Roberts", "Gomez", "Phillips", "Evans", "Turner", "Diaz",
+    "Parker", "Cruz", "Edwards", "Collins", "Reyes", "Stewart", "Morris", "Morales",
+    "Murphy", "Cook", "Rogers", "Gutierrez", "Ortiz", "Morgan", "Cooper", "Peterson",
+    "Bailey", "Reed", "Kelly", "Howard", "Ramos", "Kim", "Cox", "Ward",
+    "Richardson", "Watson", "Brooks", "Chavez", "Wood", "James", "Bennett", "Gray",
+    "Mendoza", "Ruiz", "Hughes", "Price", "Alvarez", "Castillo", "Sanders", "Patel",
+    "Myers", "Long", "Ross", "Foster", "Jimenez", "Powell", "Jenkins", "Perry",
+    "Russell", "Sullivan", "Bell", "Coleman", "Butler", "Henderson", "Barnes",
+    "Gonzales", "Fisher", "Vasquez", "Simmons", "Romero", "Jordan", "Patterson",
+    "Alexander", "Hamilton", "Graham", "Reynolds", "Griffin", "Wallace", "More",
+    "West", "Cole", "Hayes", "Bryant", "Herrera", "Gibson", "Ellis", "Tran",
+    "Medina", "Aguilar", "Stevens", "Murray", "Ford", "Castro", "Marshall", "Owens",
+    "Harrison", "Fernandez", "McDonald", "Woods",
 ]
-
 
 class DataGenerator:
     """Core generator executing math sampling, DAG resolution, anomaly injection, and disk streaming."""
@@ -165,6 +169,28 @@ class DataGenerator:
     @staticmethod
     def generate_uuid(rows_count: int) -> list[str]:
         return [str(uuid.uuid4()) for _ in range(rows_count)]
+
+    @staticmethod
+    def generate_hash_id(rows_count: int, params: dict | None = None) -> list[str]:
+        """Generates cryptographic or hex hash identifiers (SHA-256, MD5, or custom length)."""
+        params = params or {}
+        algo = str(params.get("algorithm", "sha256")).lower()
+        length = params.get("length")
+        prefix = params.get("prefix", "")
+        hashes = []
+        for _ in range(rows_count):
+            token = f"{uuid.uuid4().hex}_{uuid.uuid4().hex}".encode("utf-8")
+            match algo:
+                case "md5":
+                    h = hashlib.md5(token).hexdigest()
+                case "sha1":
+                    h = hashlib.sha1(token).hexdigest()
+                case _:
+                    h = hashlib.sha256(token).hexdigest()
+            if length:
+                h = h[: int(length)]
+            hashes.append(f"{prefix}{h}")
+        return hashes
 
     def generate_sequence(self, field: dict, rows_count: int) -> np.ndarray:
         """Generates sequential integer IDs (autoincrement) across chunks."""
@@ -439,6 +465,8 @@ class DataGenerator:
         match generator_name:
             case "unique_id":
                 data = self.generate_uuid(rows_count)
+            case "hash_id":
+                data = self.generate_hash_id(rows_count, params)
             case "sequence":
                 data = self.generate_sequence(field, rows_count)
             case "random_name_dict":
@@ -497,7 +525,8 @@ class DataGenerator:
             data[field_name] = series
 
             is_primary = field.get("primary_key") or (
-                field.get("generator") in ("unique_id", "sequence") and "primary_key" not in field
+                field.get("generator") in ("unique_id", "sequence", "hash_id")
+                and "primary_key" not in field
             )
             if is_primary:
                 self.registry.register_keys(table_name, field_name, series.values)

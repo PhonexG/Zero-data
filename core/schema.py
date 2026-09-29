@@ -24,9 +24,14 @@ class ConfigValidationError(ValueError):
 
 
 GENERATOR_ALIASES = {
-    # UUIDs and Sequences
+    # UUIDs, Hash IDs and Sequences
     "uuid": "unique_id",
     "unique_id": "unique_id",
+    "hash": "hash_id",
+    "hash_id": "hash_id",
+    "sha256": "hash_id",
+    "md5": "hash_id",
+    "token": "hash_id",
     "sequence": "sequence",
     "autoincrement": "sequence",
     "increment": "sequence",
@@ -74,6 +79,8 @@ GENERATOR_ALIASES = {
 
 TYPE_NORMALIZATION = {
     "uuid": "uuid",
+    "hash": "string",
+    "hash_id": "string",
     "string": "string",
     "text": "string",
     "varchar": "string",

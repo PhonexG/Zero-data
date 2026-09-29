@@ -1,0 +1,141 @@
+{
+  "project_name": "crypto_exchange_audit",
+  "format": "nosql",
+  "tables": [
+    {
+      "name": "wallets",
+      "rows_count": 25,
+      "fields": [
+        {
+          "name": "wallet_address",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "sha256",
+            "length": 42,
+            "prefix": "0x"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "owner_tag",
+          "type": "string",
+          "generator": "random_name"
+        },
+        {
+          "name": "tier",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Retail": 0.70,
+            "VIP": 0.20,
+            "MarketMaker": 0.10
+          }
+        },
+        {
+          "name": "kyc_verified",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.80
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    },
+    {
+      "name": "ledger_blocks",
+      "rows_count": 60,
+      "correlations": [
+        {
+          "field1": "gas_price_gwei",
+          "field2": "amount_eth",
+          "coefficient": 0.55
+        }
+      ],
+      "fields": [
+        {
+          "name": "tx_hash",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "sha256",
+            "length": 64,
+            "prefix": "0x"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "from_wallet",
+          "type": "string",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "wallets",
+            "parent_field": "wallet_address",
+            "distribution": "pareto"
+          }
+        },
+        {
+          "name": "to_wallet",
+          "type": "string",
+          "generator": "foreign_key",
+          "params": {
+            "parent_table": "wallets",
+            "parent_field": "wallet_address",
+            "distribution": "uniform"
+          }
+        },
+        {
+          "name": "amount_eth",
+          "type": "decimal",
+          "generator": "lognormal",
+          "mean": 1.2,
+          "std_dev": 1.4,
+          "min": 0.001,
+          "precision": 4,
+          "edge_cases": {
+            "outlier_probability": 0.05,
+            "severity": "extreme",
+            "outlier_side": "positive"
+          }
+        },
+        {
+          "name": "gas_price_gwei",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 28.5,
+          "std_dev": 8.0,
+          "min": 10.0,
+          "precision": 2
+        },
+        {
+          "name": "block_number",
+          "type": "integer",
+          "generator": "sequence",
+          "params": {
+            "start": 18450000,
+            "step": 1
+          }
+        },
+        {
+          "name": "execution_status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "SUCCESS": 0.90,
+            "REVERTED": 0.07,
+            "OUT_OF_GAS": 0.03
+          }
+        },
+        {
+          "name": "timestamp",
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
+    }
+  ]
+}
