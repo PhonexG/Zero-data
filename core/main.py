@@ -618,8 +618,12 @@ class DataGenerator:
         output_dir: Path | str | None = None,
         chunk_size: int = 50000,
         create_zip: bool = False,
+        workers: int | None = None,
     ) -> list[Path]:
-        """Streams tables to CSV in chunks [1]."""
+        """
+        Streams tables to CSV in chunks.
+        Supports multi-core parallel processing without race conditions or deadlocks.
+        """
         out_dir = (
             Path(output_dir)
             if output_dir
@@ -627,6 +631,10 @@ class DataGenerator:
         )
         out_dir.mkdir(parents=True, exist_ok=True)
         saved_files = []
+
+        # Determine workers
+        max_cpu = os.cpu_count() or 1
+        num_workers = workers if workers is not None and workers > 0 else max_cpu
 
         for table in self.tables:
             table_name = table.get("name", "data")
@@ -636,15 +644,61 @@ class DataGenerator:
             if output_file.exists():
                 output_file.unlink()
 
-            rows_generated = 0
-            is_first_chunk = True
+            # For smaller datasets or single-worker requests, generate synchronously
+            if num_workers <= 1 or total_rows < 10000:
+                rows_generated = 0
+                is_first_chunk = True
+                while rows_generated < total_rows:
+                    current_chunk_size = min(chunk_size, total_rows - rows_generated)
+                    df = self.generate_chunk(table, current_chunk_size)
+                    df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
+                    rows_generated += current_chunk_size
+                    is_first_chunk = False
+            else:
+                # Parallel generation: calculate partition ranges with deterministic offsets
+                part_size = max(10000, (total_rows + num_workers - 1) // num_workers)
+                partitions = []
+                offset = 0
+                part_idx = 0
+                while offset < total_rows:
+                    c_size = min(part_size, total_rows - offset)
+                    partitions.append((part_idx, c_size, offset))
+                    offset += c_size
+                    part_idx += 1
 
-            while rows_generated < total_rows:
-                current_chunk_size = min(chunk_size, total_rows - rows_generated)
-                df = self.generate_chunk(table, current_chunk_size)
-                df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
-                rows_generated += current_chunk_size
-                is_first_chunk = False
+                # Generate header by writing schema column names first
+                dummy_df = self.generate_chunk(table, 1, row_offset=0)
+                dummy_df.iloc[0:0].to_csv(output_file, index=False)
+
+                # Process partitions in parallel
+                with ProcessPoolExecutor(max_workers=min(num_workers, len(partitions))) as executor:
+                    futures = {
+                        executor.submit(
+                            _worker_generate_csv_part,
+                            table,
+                            p_idx,
+                            p_rows,
+                            p_off,
+                            str(out_dir),
+                            self.config,
+                        ): p_idx
+                        for p_idx, p_rows, p_off in partitions
+                    }
+                    part_results = {}
+                    for future in as_completed(futures):
+                        p_file = future.result()
+                        p_idx = futures[future]
+                        part_results[p_idx] = p_file
+
+                # Deterministically assemble partition files in exact sequence into output CSV
+                with open(output_file, "a", encoding="utf-8") as outfile:
+                    for i in range(len(partitions)):
+                        tmp_p = Path(part_results[i])
+                        if tmp_p.exists():
+                            with open(tmp_p, "r", encoding="utf-8") as infile:
+                                for line in infile:
+                                    outfile.write(line)
+                            tmp_p.unlink()
 
             saved_files.append(output_file)
 
@@ -742,8 +796,10 @@ class DataGenerator:
                     records = df.replace({np.nan: None, pd.NA: None}).to_dict(
                         orient="records"
                     )
+                    fields = table.get("fields", [])
                     for rec in records:
-                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                        bson_doc = self._format_bson_record(rec, fields)
+                        f.write(json.dumps(bson_doc, ensure_ascii=False) + "\n")
                     rows_generated += current_chunk_size
 
             saved_files.append(output_file)
@@ -929,6 +985,7 @@ class DataGenerator:
         chunk_size: int = 50000,
         create_zip: bool = False,
         export_format: str | None = None,
+        workers: int | None = None,
     ) -> list[Path]:
         """
         Unified save method supporting CSV and NoSQL MongoDB database formats.
@@ -962,6 +1019,7 @@ class DataGenerator:
                     output_dir=output_dir,
                     chunk_size=chunk_size,
                     create_zip=create_zip,
+                    workers=workers,
                 )
 
 
@@ -970,9 +1028,12 @@ def run(
     config_path: Path | str | None = None,
     output_dir: Path | str | None = None,
     export_format: str | None = None,
+    workers: int | None = None,
 ) -> list[Path]:
     generator = DataGenerator(config=config, config_path=config_path)
-    output_files = generator.save(output_dir=output_dir, export_format=export_format)
+    output_files = generator.save(
+        output_dir=output_dir, export_format=export_format, workers=workers
+    )
     for file_path in output_files:
         print(f"Generated -> {file_path}")
     return output_files
@@ -986,6 +1047,13 @@ def main():
     parser = argparse.ArgumentParser(description="Zero Data Generator")
     parser.add_argument("config", nargs="?", default=None, help="Path to config JSON")
     parser.add_argument("-o", "--output-dir", default=None, help="Output directory")
+    parser.add_argument(
+        "--workers",
+        "-w",
+        type=int,
+        default=None,
+        help="Number of parallel CPU worker processes (defaults to os.cpu_count())",
+    )
     parser.add_argument(
         "--format",
         default=None,
