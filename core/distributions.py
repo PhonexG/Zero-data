@@ -16,6 +16,48 @@ import numpy as np
 from scipy import stats
 
 # Reusable compact token bank for semantic text synthesis
+GEO_DIRECTORY = {
+    "Kyiv": "Ukraine",
+    "Lviv": "Ukraine",
+    "Odesa": "Ukraine",
+    "Dnipro": "Ukraine",
+    "Kharkiv": "Ukraine",
+    "New York": "United States",
+    "San Francisco": "United States",
+    "Austin": "United States",
+    "Chicago": "United States",
+    "Seattle": "United States",
+    "London": "United Kingdom",
+    "Manchester": "United Kingdom",
+    "Edinburgh": "United Kingdom",
+    "Berlin": "Germany",
+    "Munich": "Germany",
+    "Frankfurt": "Germany",
+    "Hamburg": "Germany",
+    "Paris": "France",
+    "Lyon": "France",
+    "Marseille": "France",
+    "Toronto": "Canada",
+    "Vancouver": "Canada",
+    "Montreal": "Canada",
+    "Warsaw": "Poland",
+    "Krakow": "Poland",
+    "Wroclaw": "Poland",
+    "Tokyo": "Japan",
+    "Osaka": "Japan",
+    "Kyoto": "Japan",
+    "Sydney": "Australia",
+    "Melbourne": "Australia",
+    "Brisbane": "Australia",
+    "Amsterdam": "Netherlands",
+    "Rotterdam": "Netherlands",
+    "Dublin": "Ireland",
+    "Cork": "Ireland",
+    "Seoul": "South Korea",
+    "Busan": "South Korea",
+    "Singapore": "Singapore",
+}
+
 TOKEN_BANK = {
     "words": [
         "quantum",
@@ -67,37 +109,8 @@ TOKEN_BANK = {
         "corp.net",
         "enterprise.org",
     ],
-    "cities": [
-        "New York",
-        "London",
-        "Kyiv",
-        "Berlin",
-        "Tokyo",
-        "Paris",
-        "Toronto",
-        "Warsaw",
-        "Sydney",
-        "Singapore",
-        "San Francisco",
-        "Austin",
-        "Amsterdam",
-        "Dublin",
-        "Seoul",
-    ],
-    "countries": [
-        "Ukraine",
-        "United States",
-        "United Kingdom",
-        "Germany",
-        "France",
-        "Canada",
-        "Poland",
-        "Japan",
-        "Australia",
-        "Netherlands",
-        "Ireland",
-        "South Korea",
-    ],
+    "cities": list(GEO_DIRECTORY.keys()),
+    "countries": sorted(list(set(GEO_DIRECTORY.values()))),
     "statuses": [
         "active",
         "pending",
@@ -181,6 +194,35 @@ def format_numeric_output(
 
 
 class TextSampler:
+    @staticmethod
+    def sample_geo_pairs(
+        rows_count: int,
+        mismatch_probability: float = 0.0,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Samples semantically consistent (City, Country) pairs by default.
+        Injects controlled geographic mismatch anomalies if mismatch_probability > 0.
+        """
+        city_names = np.array(list(GEO_DIRECTORY.keys()))
+        country_names = np.array(list(set(GEO_DIRECTORY.values())))
+        
+        # 1. Randomly sample cities
+        sampled_cities = np.random.choice(city_names, size=rows_count)
+        # 2. Derive corresponding valid country
+        sampled_countries = np.array([GEO_DIRECTORY[c] for c in sampled_cities], dtype=object)
+
+        # 3. Controlled geographic anomaly injection
+        if mismatch_probability > 0.0:
+            mismatch_count = int(rows_count * mismatch_probability)
+            if mismatch_count > 0:
+                indices = np.random.choice(rows_count, size=mismatch_count, replace=False)
+                for idx in indices:
+                    valid_country = sampled_countries[idx]
+                    other_countries = [c for c in country_names if c != valid_country]
+                    sampled_countries[idx] = np.random.choice(other_countries)
+
+        return sampled_cities, sampled_countries
+
     """Vectorized semantic text sampler using pattern rules and match/case dispatch."""
 
     @staticmethod

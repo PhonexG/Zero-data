@@ -1,18 +1,16 @@
 {
-  "project_name": "ecommerce_store",
+  "project_name": "clean_customers_dataset",
   "format": "csv",
   "tables": [
     {
-      "name": "users",
-      "rows_count": 25,
+      "name": "customers",
+      "rows_count": 1000000,
       "fields": [
         {
-          "name": "user_id",
+          "name": "customer_id",
           "type": "integer",
           "generator": "sequence",
-          "params": {
-            "start": 1
-          },
+          "params": { "start": 101 },
           "primary_key": true
         },
         {
@@ -25,134 +23,48 @@
           "type": "string"
         },
         {
+          "name": "phone_number",
+          "type": "string",
+          "generator": "phone"
+        },
+        {
           "name": "city",
           "type": "string"
         },
         {
-          "name": "registered_at",
-          "type": "datetime",
-          "generator": "datetime"
-        }
-      ]
-    },
-    {
-      "name": "orders",
-      "rows_count": 50,
-      "correlations": [
-        {
-          "field1": "total_amount",
-          "field2": "discount_rate",
-          "coefficient": -0.60
-        }
-      ],
-      "fields": [
-        {
-          "name": "order_id",
-          "type": "integer",
-          "generator": "sequence",
-          "params": {
-            "start": 1001
-          },
-          "primary_key": true
+          "name": "country",
+          "type": "string"
         },
         {
-          "name": "user_id",
-          "type": "integer",
-          "generator": "foreign_key",
-          "params": {
-            "parent_table": "users",
-            "parent_field": "user_id",
-            "distribution": "pareto"
-          }
-        },
-        {
-          "name": "total_amount",
+          "name": "account_balance",
           "type": "decimal",
           "generator": "normal",
-          "mean": 125.0,
-          "std_dev": 35.0,
-          "min": 15.0,
+          "mean": 3500.0,
+          "std_dev": 800.0,
+          "min": 500.0,
           "precision": 2
         },
         {
-          "name": "discount_rate",
-          "type": "decimal",
-          "generator": "beta",
-          "alpha": 2.0,
-          "beta": 6.0,
-          "precision": 2
-        },
-        {
-          "name": "status",
-          "type": "string",
-          "generator": "weighted_choice",
-          "params": {
-            "Delivered": 0.65,
-            "Shipped": 0.20,
-            "Processing": 0.15
-          }
-        },
-        {
-          "name": "is_priority",
-          "type": "boolean",
-          "params": {
-            "true_probability": 0.20
-          }
-        },
-        {
-          "name": "ordered_at",
-          "type": "datetime",
-          "generator": "datetime"
-        }
-      ]
-    },
-    {
-      "name": "order_items",
-      "rows_count": 100,
-      "fields": [
-        {
-          "name": "item_id",
-          "type": "integer",
-          "generator": "sequence",
-          "params": {
-            "start": 1
-          },
-          "primary_key": true
-        },
-        {
-          "name": "order_id",
-          "type": "integer",
-          "generator": "foreign_key",
-          "params": {
-            "parent_table": "orders",
-            "parent_field": "order_id"
-          }
-        },
-        {
-          "name": "product_name",
-          "type": "string",
-          "generator": "product"
-        },
-        {
-          "name": "category",
-          "type": "string",
-          "generator": "category"
-        },
-        {
-          "name": "quantity",
+          "name": "loyalty_score",
           "type": "integer",
           "generator": "uniform",
           "min": 1,
-          "max": 5
+          "max": 100
         },
         {
-          "name": "unit_price",
-          "type": "decimal",
-          "generator": "normal",
-          "mean": 45.0,
-          "std_dev": 15.0,
-          "min": 9.99,
-          "precision": 2
+          "name": "subscription_status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Active": 0.70,
+            "Trial": 0.20,
+            "Inactive": 0.10
+          }
+        },
+        {
+          "name": "registered_date",
+          "type": "datetime",
+          "generator": "datetime"
         }
       ]
     }

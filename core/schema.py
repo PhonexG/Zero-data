@@ -24,9 +24,13 @@ class ConfigValidationError(ValueError):
 
 
 GENERATOR_ALIASES = {
-    # UUIDs, Hash IDs and Sequences
+    # UUIDs, Hash IDs, BSON ObjectIds and Sequences
     "uuid": "unique_id",
     "unique_id": "unique_id",
+    "objectid": "object_id",
+    "object_id": "object_id",
+    "bson_id": "object_id",
+    "mongo_id": "object_id",
     "hash": "hash_id",
     "hash_id": "hash_id",
     "sha256": "hash_id",
@@ -79,6 +83,8 @@ GENERATOR_ALIASES = {
 
 TYPE_NORMALIZATION = {
     "uuid": "uuid",
+    "objectid": "objectid",
+    "object_id": "objectid",
     "hash": "string",
     "hash_id": "string",
     "string": "string",
@@ -111,6 +117,7 @@ VALID_EXPORT_FORMATS = {
     "dataset",
     "nosql",
     "mongodb",
+    "bson",
     "json",
     "database",
     "sql",
@@ -138,6 +145,7 @@ class SchemaValidator:
         else:
             generator_type_defaults = {
                 "uuid": "unique_id",
+                "objectid": "object_id",
                 "boolean": "boolean",
                 "datetime": "datetime_range",
             }
