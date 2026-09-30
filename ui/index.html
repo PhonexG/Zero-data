@@ -2,32 +2,71 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8">
-  <title>Генератор даних</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Конструктор датасетів</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Конструктор схеми даних</h1>
+  <div class="container">
+    <header class="header">
+      <h1>Конструктор схеми даних</h1>
+      <p class="subtitle">Створення датасетів, зв'язків, аномалій та вивантаження результатів</p>
+    </header>
 
-  <!-- Базові параметри -->
-  <div>
-    <label>Назва таблиці: </label>
-    <input type="text" id="tableName" value="clients">
+    <!-- Загальні налаштування експорту та шаблонів -->
+    <section class="card global-settings">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="exportFormat">Формат експорту:</label>
+          <select id="exportFormat">
+            <option value="csv">CSV (ZIP для кількох таблиць)</option>
+            <option value="json">JSON (NoSQL/Документи)</option>
+            <option value="sql">PostgreSQL Dump</option>
+        </select>
+        </div>
+
+        <div class="form-group">
+          <label for="databaseType">Тип бази даних:</label>
+          <select id="databaseType">
+            <option value="relational">Реляційна (Relational)</option>
+            <option value="document">Документоорієнтована (Document)</option>
+          </select>
+        </div>
+
+        <div class="form-group template-picker">
+          <label for="catalogSelect">Шаблони (Domain Recipes):</label>
+            <div class="input-inline">
+              <select id="catalogSelect">
+                <option value="">Завантаження каталогу...</option>
+              </select>
+              <button type="button" id="loadTemplateBtn" class="btn btn-secondary">Завантажити шаблон</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Секція таблиць: Навігаційні таби + контент -->
+    <section class="tables-section">
+      <div class="tables-header">
+        <div id="tabsHeader" class="tabs-bar"></div>
+        <button type="button" id="addTableBtn" class="btn btn-outline">+ Додати таблицю</button>
+      </div>
+
+      <div id="tablesContainer"></div>
+    </section>
+
+    <!-- Нижня панель дій та статус асинхронної генерації -->
+    <footer class="action-panel">
+      <button type="button" id="generateBtn" class="btn btn-primary">Згенерувати датасет</button>
+
+      <div id="statusContainer" class="status-container hidden">
+        <div class="spinner"></div>
+        <span id="statusText">Ініціалізація генерації...</span>
+      </div>
+    </footer>
   </div>
-  <div>
-    <label>Кількість рядків: </label>
-    <input type="number" id="rowCount" value="100">
-  </div>
 
-  <hr>
-
-  <!-- Нові поля тута-->
-  <h3>Поля таблиці:</h3>
-  <div id="fieldsContainer"></div>
-
-  <button type="button" id="addFieldBtn">+ Додати поле</button>
-  <br><br>
-  <button type="button" id="generateBtn" style="background-color: green; color: white; padding: 10px 20px;">Згенерувати CSV</button>
-
-  <script src="app.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
