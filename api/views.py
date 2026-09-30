@@ -41,6 +41,9 @@ def check_task_status(request, task_id):
         response_data["download_url"] = f"/api/v1/download/{task_id}/"
     elif task_result.status == 'FAILURE':
         response_data["error"] = str(task_result.result)
+    elif task_result.status == 'PROGRESS':
+        response_data["progress"] = task_result.info
+    
 
     return JsonResponse(response_data)
 
