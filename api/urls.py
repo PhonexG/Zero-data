@@ -1,11 +1,17 @@
-from django.urls import path
+from django.urls import path, include
 from django.views.generic import TemplateView
-from . import views
+from . import views, catalog_views
+
+v1_patterns = [
+    path("catalog/", catalog_views.list_templates, name="list_templates"),
+    path("catalog/<str:template_id>/", catalog_views.get_template, name="get_template"),
+    path("generate/", views.generate_data_view, name="generate_data"),
+    path("tasks/<str:task_id>/", views.check_task_status, name="check_task_status"),
+    path("download/<str:task_id>/", views.download_generated_file, name="download_file"),
+]
 
 urlpatterns = [
-    path('', TemplateView.as_view(template_name='index.html'), name='home'),
-
-    path('v1/generate/', views.generate_data_view, name='generate_data'),
-    path('v1/tasks/<str:task_id>/', views.check_task_status, name='check_task_status'),
-    path('v1/download/<str:task_id>/', views.download_generated_file, name='download_file'),
+    path("", TemplateView.as_view(template_name="index.html"), name="home"),
+    path("api/v1/", include(v1_patterns)),
+    path("v1/", include(v1_patterns)),
 ]
