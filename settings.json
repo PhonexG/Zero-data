@@ -1,55 +1,209 @@
 {
-  "table_name": "data",
-  "rows_count": 100000,
-
-  "fields": [
+<<<<<<< Updated upstream
+  "project_name": "clean_customers_dataset",
+  "format": "csv",
+  "tables": [
     {
-      "name": "id",
-      "type": "uuid",
-      "generator": "unique_id"
-    },
-
+      "name": "customers",
+      "rows_count": 1000000,
+      "fields": [
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "generator": "sequence",
+          "params": { "start": 101 },
+          "primary_key": true
+        },
+        {
+          "name": "full_name",
+          "type": "string",
+          "generator": "random_name"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "phone_number",
+          "type": "string",
+          "generator": "phone"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "country",
+          "type": "string"
+        },
+        {
+          "name": "account_balance",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 3500.0,
+          "std_dev": 800.0,
+          "min": 500.0,
+          "precision": 2
+        },
+        {
+          "name": "loyalty_score",
+          "type": "integer",
+          "generator": "uniform",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "subscription_status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "Active": 0.70,
+            "Trial": 0.20,
+            "Inactive": 0.10
+          }
+        },
+        {
+          "name": "registered_date",
+=======
+  "project_name": "iot_sensor_anomalies",
+  "format": "csv",
+  "tables": [
     {
-      "name": "full_name",
-      "type": "string",
-      "generator": "random_name_dict"
-    },
-
-    {
-      "name": "age",
-      "type": "integer",
-      "generator": "normal_distribution",
-      "params": {
-        "mean": 35,
-        "std_dev": 10,
-        "min": 18,
-        "max": 80
-      }
-    },
-
-    {
-      "name": "gender",
-      "type": "string",
-      "generator": "weighted_choice",
-      "params": {
-        "Male": 0.48,
-        "Female": 0.52
-      }
-    },
-
-    {
-      "name": "balance_usd",
-      "type": "decimal",
-      "generator": "normal_distribution",
-      "params": {
-        "mean": 5000.0,
-        "std_dev": 2500.0,
-        "min": 0.0
-      },
-      "edge_cases": {
-        "null_probability": 0.05,
-        "outlier_probability": 0.01
-      }
+      "name": "sensor_telemetry",
+      "rows_count": 40,
+      "correlations": [
+        {
+          "field1": "engine_temperature_c",
+          "field2": "vibration_frequency_hz",
+          "coefficient": 0.78
+        }
+      ],
+      "fields": [
+        {
+          "name": "reading_hash",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "sha256",
+            "length": 16,
+            "prefix": "0x"
+          },
+          "primary_key": true
+        },
+        {
+          "name": "device_serial",
+          "type": "string",
+          "generator": "hash_id",
+          "params": {
+            "algorithm": "md5",
+            "length": 8,
+            "prefix": "DEV-"
+          }
+        },
+        {
+          "name": "operating_hours",
+          "type": "integer",
+          "generator": "sequence",
+          "params": { "start": 5000, "step": 12 }
+        },
+        {
+          "name": "engine_temperature_c",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 75.0,
+          "std_dev": 5.0,
+          "precision": 2,
+          "edge_cases": {
+            "null_probability": 0.15,
+            "outlier_probability": 0.10,
+            "severity": "extreme",
+            "outlier_side": "positive"
+          }
+        },
+        {
+          "name": "vibration_frequency_hz",
+          "type": "decimal",
+          "generator": "normal",
+          "mean": 120.0,
+          "std_dev": 15.0,
+          "precision": 2,
+          "edge_cases": {
+            "null_probability": 0.10,
+            "outlier_probability": 0.08,
+            "severity": "extreme"
+          }
+        },
+        {
+          "name": "oil_pressure_psi",
+          "type": "decimal",
+          "generator": "lognormal",
+          "mean": 3.8,
+          "std_dev": 0.25,
+          "precision": 2,
+          "edge_cases": {
+            "null_probability": 0.20,
+            "outlier_probability": 0.12,
+            "severity": "extreme",
+            "outlier_side": "negative"
+          }
+        },
+        {
+          "name": "voltage_input_v",
+          "type": "decimal",
+          "generator": "uniform",
+          "min": 215.0,
+          "max": 245.0,
+          "precision": 2,
+          "edge_cases": {
+            "null_probability": 0.12,
+            "outlier_probability": 0.15,
+            "severity": "extreme"
+          }
+        },
+        {
+          "name": "power_consumption_kwh",
+          "type": "decimal",
+          "generator": "exponential",
+          "scale": 18.5,
+          "precision": 2,
+          "edge_cases": {
+            "null_probability": 0.10
+          }
+        },
+        {
+          "name": "hardware_status",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "OK": 0.60,
+            "WARNING": 0.25,
+            "CRITICAL_FAILURE": 0.15
+          }
+        },
+        {
+          "name": "firmware_version",
+          "type": "string",
+          "generator": "weighted_choice",
+          "params": {
+            "v2.4.1": 0.50,
+            "v2.3.9": 0.35,
+            "v1.9.0-legacy": 0.15
+          }
+        },
+        {
+          "name": "emergency_cooling_active",
+          "type": "boolean",
+          "params": {
+            "true_probability": 0.15
+          }
+        },
+        {
+          "name": "recorded_timestamp",
+>>>>>>> Stashed changes
+          "type": "datetime",
+          "generator": "datetime"
+        }
+      ]
     }
   ]
 }

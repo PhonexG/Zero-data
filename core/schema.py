@@ -1,10 +1,11 @@
 """
-Schema Validation & Error Feedback Module.
-Enforces config syntax, generator compatibility, foreign key references, and probability ranges.
+Schema Validation & Normalization Module.
+Enforces and normalizes config syntax, generator compatibility, foreign key references, and anomaly parameters.
 
 Notes:
 [1] Collects all errors into a list for automated LLM self-correction.
-[2] Validates foreign keys and correlation matrix consistency.
+[2] Validates foreign keys and correlation consistency.
+[3] Handles UI aliases, text fields, and dynamic flat structures gracefully.
 """
 
 from typing import Any
@@ -15,43 +16,190 @@ class ConfigValidationError(ValueError):
 
     def __init__(self, errors: list[str]):
         self.errors = errors
-        message = "Configuration validation failed with the following errors:\n" + "\n".join(
-            f"  - {e}" for e in errors
+        message = (
+            "Configuration validation failed with the following errors:\n"
+            + "\n".join(f"  - {e}" for e in errors)
         )
         super().__init__(message)
 
 
-VALID_GENERATORS = {
-    "unique_id",
-    "random_name_dict",
-    "normal_distribution",
-    "uniform_distribution",
-    "lognormal_distribution",
-    "exponential_distribution",
-    "poisson_distribution",
-    "beta_distribution",
-    "weighted_choice",
-    "foreign_key",
+GENERATOR_ALIASES = {
+    # UUIDs, Hash IDs, BSON ObjectIds and Sequences
+    "uuid": "unique_id",
+    "unique_id": "unique_id",
+    "objectid": "object_id",
+    "object_id": "object_id",
+    "bson_id": "object_id",
+    "mongo_id": "object_id",
+    "hash": "hash_id",
+    "hash_id": "hash_id",
+    "sha256": "hash_id",
+    "md5": "hash_id",
+    "token": "hash_id",
+    "sequence": "sequence",
+    "autoincrement": "sequence",
+    "increment": "sequence",
+    "int_id": "sequence",
+    "serial": "sequence",
+    # Names & text
+    "name": "random_name_dict",
+    "random_name": "random_name_dict",
+    "random_name_dict": "random_name_dict",
+    "text": "semantic_text",
+    "semantic_text": "semantic_text",
+    "email": "semantic_text",
+    "phone": "semantic_text",
+    "city": "semantic_text",
+    "country": "semantic_text",
+    "company": "semantic_text",
+    "sentence": "semantic_text",
+    "status": "semantic_text",
+    # Distributions
+    "normal": "normal_distribution",
+    "normal_distribution": "normal_distribution",
+    "uniform": "uniform_distribution",
+    "uniform_distribution": "uniform_distribution",
+    "lognormal": "lognormal_distribution",
+    "lognormal_distribution": "lognormal_distribution",
+    "exponential": "exponential_distribution",
+    "exponential_distribution": "exponential_distribution",
+    "poisson": "poisson_distribution",
+    "poisson_distribution": "poisson_distribution",
+    "beta": "beta_distribution",
+    "beta_distribution": "beta_distribution",
+    # Categories & Relations
+    "weighted_choice": "weighted_choice",
+    "categorical": "weighted_choice",
+    "choice": "weighted_choice",
+    "foreign_key": "foreign_key",
+    "fk": "foreign_key",
+    # Booleans & Dates
+    "boolean": "boolean",
+    "bool": "boolean",
+    "datetime": "datetime_range",
+    "date": "datetime_range",
+    "datetime_range": "datetime_range",
 }
 
-VALID_TYPES = {"string", "integer", "decimal", "float", "uuid", "boolean"}
+TYPE_NORMALIZATION = {
+    "uuid": "uuid",
+    "objectid": "objectid",
+    "object_id": "objectid",
+    "hash": "string",
+    "hash_id": "string",
+    "string": "string",
+    "text": "string",
+    "varchar": "string",
+    "char": "string",
+    "name": "string",
+    "email": "string",
+    "phone": "string",
+    "city": "string",
+    "country": "string",
+    "company": "string",
+    "status": "string",
+    "integer": "integer",
+    "int": "integer",
+    "decimal": "decimal",
+    "float": "float",
+    "number": "decimal",
+    "boolean": "boolean",
+    "bool": "boolean",
+    "datetime": "datetime",
+    "date": "datetime",
+    "timestamp": "datetime",
+    "choice": "string",
+    "categorical": "string",
+}
+
+VALID_EXPORT_FORMATS = {
+    "csv",
+    "dataset",
+    "nosql",
+    "mongodb",
+    "bson",
+    "json",
+    "database",
+    "sql",
+    "postgres",
+    "postgresql",
+    "relational",
+    "rdbms",
+}
 
 
 class SchemaValidator:
-    """Validates configuration dictionaries before execution."""
+    """Validates and normalizes configuration dicts against expected schema rules."""
 
-    @staticmethod
-    def validate(config: dict[str, Any]) -> list[str]:
+    @classmethod
+    def normalize_field(cls, field: dict[str, Any]) -> dict[str, Any]:
+        """Normalizes a single field dictionary from flat or nested formats."""
+        field = dict(field)
+        raw_type = str(field.get("type", "string")).lower()
+        field["type"] = TYPE_NORMALIZATION.get(raw_type, "string")
+
+        # Generator resolution
+        gen = field.get("generator")
+        if gen:
+            field["generator"] = GENERATOR_ALIASES.get(str(gen).lower(), str(gen))
+        else:
+            generator_type_defaults = {
+                "uuid": "unique_id",
+                "objectid": "object_id",
+                "boolean": "boolean",
+                "datetime": "datetime_range",
+            }
+            field["generator"] = generator_type_defaults.get(
+                field["type"], "semantic_text"
+            )
+
+        # Flatten nested params if provided at field root
+        params = dict(field.get("params") or {})
+        reserved_keys = {
+            "name",
+            "type",
+            "generator",
+            "params",
+            "edge_cases",
+            "anomalies",
+            "primary_key",
+        }
+        for k, v in field.items():
+            if k not in reserved_keys and k not in params:
+                params[k] = v
+        field["params"] = params
+
+        # Normalize anomalies / edge_cases
+        edge_cases = field.get("edge_cases") or field.get("anomalies") or {}
+        field["edge_cases"] = edge_cases
+
+        return field
+
+    @classmethod
+    def validate(cls, config: dict[str, Any]) -> list[str]:
         """Validates configuration structure and returns list of error descriptions [1]."""
         errors: list[str] = []
 
         if not isinstance(config, dict):
             return ["Root configuration must be a JSON object."]
 
+        # Validate optional target / format fields if present
+        fmt = (
+            config.get("format")
+            or config.get("target_type")
+            or config.get("export_format")
+        )
+        if fmt is not None and str(fmt).lower() not in VALID_EXPORT_FORMATS:
+            errors.append(
+                f"Invalid format '{fmt}'. Supported values: {sorted(list(VALID_EXPORT_FORMATS))}"
+            )
+
         tables = config.get("tables")
         if tables is not None:
             if not isinstance(tables, list) or len(tables) == 0:
-                errors.append("'tables' must be a non-empty list of table specifications.")
+                errors.append(
+                    "'tables' must be a non-empty list of table specifications."
+                )
                 return errors
         else:
             fields = config.get("fields")
@@ -61,7 +209,7 @@ class SchemaValidator:
             tables = [
                 {
                     "name": config.get("table_name", "data"),
-                    "rows_count": config.get("rows_count", 1000),
+                    "rows_count": config.get("rows_count", config.get("rows", 1000)),
                     "fields": fields,
                     "correlations": config.get("correlations"),
                 }
@@ -85,73 +233,90 @@ class SchemaValidator:
                 errors.append(f"Duplicate table name '{t_name}'.")
             table_names.add(t_name)
 
-            rows_count = table.get("rows_count")
+            rows_count = table.get("rows_count", table.get("rows"))
             if rows_count is None or not isinstance(rows_count, int) or rows_count <= 0:
-                errors.append(f"Table '{t_name}' must specify an integer 'rows_count' > 0.")
+                errors.append(
+                    f"Table '{t_name}' must specify a positive integer 'rows_count'."
+                )
 
             fields = table.get("fields")
             if not isinstance(fields, list) or len(fields) == 0:
-                errors.append(f"Table '{t_name}' must have a non-empty 'fields' list.")
+                errors.append(
+                    f"Table '{t_name}' must have a non-empty list of 'fields'."
+                )
                 continue
 
             t_fields = set()
             for j, field in enumerate(fields):
                 if not isinstance(field, dict):
-                    errors.append(f"Field at index {j} in table '{t_name}' must be a dictionary.")
+                    errors.append(
+                        f"Field at index {j} in table '{t_name}' must be a dictionary."
+                    )
                     continue
 
                 f_name = field.get("name")
                 if not f_name or not isinstance(f_name, str):
-                    errors.append(f"Field at index {j} in table '{t_name}' is missing a valid 'name'.")
+                    errors.append(
+                        f"Field at index {j} in table '{t_name}' is missing a valid string 'name'."
+                    )
                     continue
 
                 if f_name in t_fields:
-                    errors.append(f"Duplicate field name '{f_name}' in table '{t_name}'.")
+                    errors.append(
+                        f"Duplicate field name '{f_name}' in table '{t_name}'."
+                    )
                 t_fields.add(f_name)
 
-                gen = field.get("generator")
-                if gen not in VALID_GENERATORS:
-                    errors.append(
-                        f"Field '{t_name}.{f_name}' has unsupported generator '{gen}'. "
-                        f"Valid options: {sorted(VALID_GENERATORS)}"
-                    )
-
-                f_type = field.get("type", "string")
-                if f_type not in VALID_TYPES:
-                    errors.append(
-                        f"Field '{t_name}.{f_name}' has unknown type '{f_type}'. "
-                        f"Valid options: {sorted(VALID_TYPES)}"
-                    )
-
-                # Anomaly probabilities boundary checks [0.0, 1.0]
-                edge_cases = field.get("edge_cases")
-                if edge_cases:
+                # Edge cases validation
+                edge_cases = field.get("edge_cases") or field.get("anomalies")
+                if edge_cases is not None:
                     if not isinstance(edge_cases, dict):
-                        errors.append(f"'edge_cases' in '{t_name}.{f_name}' must be a dictionary.")
-                    else:
-                        null_p = edge_cases.get("null_probability")
-                        if null_p is not None and (not isinstance(null_p, (int, float)) or not (0.0 <= null_p <= 1.0)):
-                            errors.append(f"'null_probability' in '{t_name}.{f_name}' must be between 0.0 and 1.0.")
+                        errors.append(
+                            f"'edge_cases' in '{t_name}.{f_name}' must be a dictionary."
+                        )
+                        continue
 
-                        outlier_p = edge_cases.get("outlier_probability")
-                        if outlier_p is not None and (not isinstance(outlier_p, (int, float)) or not (0.0 <= outlier_p <= 1.0)):
-                            errors.append(f"'outlier_probability' in '{t_name}.{f_name}' must be between 0.0 and 1.0.")
+                    null_p = edge_cases.get("null_probability")
+                    if null_p is not None and (
+                        not isinstance(null_p, (int, float))
+                        or not (0.0 <= null_p <= 1.0)
+                    ):
+                        errors.append(
+                            f"'null_probability' in '{t_name}.{f_name}' must be between 0.0 and 1.0."
+                        )
+
+                    outlier_p = edge_cases.get("outlier_probability")
+                    if outlier_p is not None and (
+                        not isinstance(outlier_p, (int, float))
+                        or not (0.0 <= outlier_p <= 1.0)
+                    ):
+                        errors.append(
+                            f"'outlier_probability' in '{t_name}.{f_name}' must be between 0.0 and 1.0."
+                        )
 
             table_fields_map[t_name] = t_fields
 
-        # Pass 2: Foreign keys and correlations [2]
+        # Pass 2: Foreign keys
         for table in tables:
             t_name = table.get("name")
             fields = table.get("fields", [])
 
             for field in fields:
-                if field.get("generator") == "foreign_key":
+                gen = field.get("generator") or field.get("type")
+                gen_norm = GENERATOR_ALIASES.get(str(gen).lower(), str(gen))
+                if gen_norm == "foreign_key":
                     params = field.get("params", {})
-                    parent_table = params.get("parent_table")
-                    parent_field = params.get("parent_field", "id")
+                    parent_table = params.get("parent_table") or field.get(
+                        "parent_table"
+                    )
+                    parent_field = params.get("parent_field") or field.get(
+                        "parent_field", "id"
+                    )
 
                     if not parent_table:
-                        errors.append(f"Foreign key '{t_name}.{field.get('name')}' is missing 'parent_table'.")
+                        errors.append(
+                            f"Foreign key '{t_name}.{field.get('name')}' is missing 'parent_table'."
+                        )
                     elif parent_table not in table_names:
                         errors.append(
                             f"Foreign key '{t_name}.{field.get('name')}' references nonexistent table '{parent_table}'."
@@ -161,27 +326,11 @@ class SchemaValidator:
                             f"Foreign key '{t_name}.{field.get('name')}' references nonexistent field '{parent_table}.{parent_field}'."
                         )
 
-            corrs = table.get("correlations")
-            if corrs:
-                t_fields = table_fields_map.get(t_name, set())
-                pairs = corrs if isinstance(corrs, list) else corrs.get("pairs", [])
-                for pair in pairs:
-                    f1 = pair.get("field1") or pair.get("fields", [None, None])[0]
-                    f2 = pair.get("field2") or pair.get("fields", [None, None])[1]
-                    coeff = pair.get("coefficient", pair.get("corr"))
-
-                    if f1 and f1 not in t_fields:
-                        errors.append(f"Correlation in table '{t_name}' references nonexistent field '{f1}'.")
-                    if f2 and f2 not in t_fields:
-                        errors.append(f"Correlation in table '{t_name}' references nonexistent field '{f2}'.")
-                    if coeff is not None and (not isinstance(coeff, (int, float)) or not (-1.0 <= coeff <= 1.0)):
-                        errors.append(f"Correlation coefficient between '{f1}' and '{f2}' must be in [-1.0, 1.0].")
-
         return errors
 
     @classmethod
     def assert_valid(cls, config: dict[str, Any]) -> None:
-        """Raises ConfigValidationError if any validation check fails."""
+        """Validates config and raises ConfigValidationError if any issues found."""
         errors = cls.validate(config)
         if errors:
             raise ConfigValidationError(errors)

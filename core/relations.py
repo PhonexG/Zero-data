@@ -70,7 +70,9 @@ class PrimaryKeyRegistry:
     def __init__(self):
         self._store: dict[str, dict[str, np.ndarray]] = defaultdict(dict)
 
-    def register_keys(self, table_name: str, field_name: str, keys: np.ndarray | list[Any]) -> None:
+    def register_keys(
+        self, table_name: str, field_name: str, keys: np.ndarray | list[Any]
+    ) -> None:
         """Saves generated primary keys in memory for child tables."""
         arr = np.asarray(keys)
         if field_name in self._store[table_name]:
@@ -82,7 +84,9 @@ class PrimaryKeyRegistry:
 
     def get_keys(self, table_name: str, field_name: str) -> np.ndarray:
         if table_name not in self._store or field_name not in self._store[table_name]:
-            raise KeyError(f"No keys found for table '{table_name}', field '{field_name}'.")
+            raise KeyError(
+                f"No keys found for table '{table_name}', field '{field_name}'."
+            )
         return self._store[table_name][field_name]
 
     def sample_keys(
@@ -117,7 +121,9 @@ class PrimaryKeyRegistry:
             ranks = np.arange(1, n_available + 1)
             weights = 1.0 / np.power(ranks, alpha)
             probabilities = weights / np.sum(weights)
-            return np.random.choice(available_keys, size=count, replace=True, p=probabilities)
+            return np.random.choice(
+                available_keys, size=count, replace=True, p=probabilities
+            )
 
         # Uniform sampling
         return np.random.choice(available_keys, size=count, replace=True)
