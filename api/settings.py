@@ -128,4 +128,10 @@ STATIC_URL = "static/"
 # Default primary key field type
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-
+CELERY_BEAT_SCHEDULE = {
+    "cleanup-old-tasks": {
+        "task": "api.tasks.cleanup_old_tasks",
+        "schedule": crontab(hour=3, minute=0),
+        "kwargs": {"days": 7},
+    },
+}
