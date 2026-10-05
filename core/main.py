@@ -12,17 +12,19 @@ Notes:
 """
 
 import argparse
+import asyncio
 import hashlib
 import json
-from pathlib import Path
-import sys
-import uuid
-import os
-import struct
-import time
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor, as_completed
+import os
+from pathlib import Path
+import shutil
+import struct
+import sys
+import time
 import zipfile
+from collections.abc import AsyncGenerator, Callable, Generator
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from typing import Any
 
 import numpy as np
@@ -106,13 +108,36 @@ def _worker_generate_csv_part(
     row_offset: int,
     out_dir_str: str,
     config: dict,
-) -> str:
-    """Independent worker generating a deterministic chunk partition without race conditions."""
+    chunk_size: int = 50000,
+    registered_keys: dict[str, Any] | None = None,
+    nice_level: int = 10,
+) -> tuple[int, str]:
+    """
+    Independent worker generating a deterministic chunk partition in bounded chunks.
+    Ensures constant memory footprint O(chunk_size) and prevents CPU starvation / OOM crashes.
+    """
+    if hasattr(os, "nice") and nice_level:
+        try:
+            os.nice(nice_level)
+        except OSError:
+            pass
+
     generator = DataGenerator(config=config)
-    df = generator.generate_chunk(table, rows_count, row_offset=row_offset)
+    if registered_keys:
+        generator.registry._store = {t: dict(f) for t, f in registered_keys.items()}
+
     part_file = Path(out_dir_str) / f".{table.get('name', 'table')}_part_{part_idx}.tmp"
-    df.to_csv(part_file, index=False, header=False)
-    return str(part_file)
+    rows_written = 0
+    with open(part_file, "w", encoding="utf-8") as pf:
+        while rows_written < rows_count:
+            curr_c = min(chunk_size, rows_count - rows_written)
+            df = generator.generate_chunk(
+                table, curr_c, row_offset=row_offset + rows_written
+            )
+            df.to_csv(pf, index=False, header=False)
+            rows_written += curr_c
+
+    return part_idx, str(part_file)
 
 class DataGenerator:
     """Core generator executing math sampling, DAG resolution, anomaly injection, and disk streaming."""
@@ -613,16 +638,117 @@ class DataGenerator:
         total_rows = int(first_table.get("rows_count", 1000))
         return table_name, self.generate_chunk(first_table, total_rows)
 
+    @staticmethod
+    def _resolve_safe_workers(
+        workers: int | None = None, total_rows: int = 0
+    ) -> int:
+        """
+        Safely resolves worker process count to prevent 100% CPU lockups and system crashes.
+        - Celery / daemon processes: strictly 1 worker (avoids nested multiprocessing fork bombs).
+        - Small / medium datasets (< 50,000 rows): 1 worker (sync chunk streaming is faster and zero-overhead).
+        - Multi-worker: capped at min(4, max(1, os.cpu_count() - 1)) so CPU cores are never starved.
+        """
+        if workers is not None:
+            if workers <= 1:
+                return 1
+            max_allowed = max(1, (os.cpu_count() or 1) - 1)
+            return min(workers, max_allowed)
+
+        # Celery worker or daemon process detection
+        if (
+            "celery" in sys.argv[0].lower()
+            or os.environ.get("CELERY_BROKER_URL")
+            or (hasattr(multiprocessing, "current_process") and multiprocessing.current_process().name != "MainProcess")
+        ):
+            return 1
+
+        # Datasets under 50,000 rows generate in < 0.5s synchronously without process spawning overhead
+        if total_rows < 50000:
+            return 1
+
+        cpu = os.cpu_count() or 1
+        if cpu <= 2:
+            return 1
+        # Leave at least 1 core (and preferably half the cores) free for OS, desktop, and other tasks
+        return max(1, min(4, cpu // 2, cpu - 1))
+
+    def iter_chunks(
+        self,
+        table: dict,
+        chunk_size: int = 50000,
+        row_offset: int = 0,
+    ) -> Generator[pd.DataFrame, None, None]:
+        """Synchronous chunk generator yielding DataFrames one chunk at a time with constant RAM."""
+        total_rows = int(table.get("rows_count", 1000))
+        generated = 0
+        while generated < total_rows:
+            current_c = min(chunk_size, total_rows - generated)
+            df = self.generate_chunk(table, current_c, row_offset=row_offset + generated)
+            yield df
+            generated += current_c
+
+    async def iter_chunks_async(
+        self,
+        table: dict,
+        chunk_size: int = 50000,
+        row_offset: int = 0,
+        throttle_pause: float = 0.0,
+    ) -> AsyncGenerator[pd.DataFrame, None]:
+        """
+        Asynchronously yields chunk DataFrames without blocking the event loop.
+        Cooperatively yields control back to the event loop between chunks.
+        """
+        total_rows = int(table.get("rows_count", 1000))
+        generated = 0
+        while generated < total_rows:
+            current_c = min(chunk_size, total_rows - generated)
+            df = await asyncio.to_thread(
+                self.generate_chunk, table, current_c, row_offset + generated
+            )
+            yield df
+            generated += current_c
+            if throttle_pause > 0:
+                await asyncio.sleep(throttle_pause)
+            else:
+                await asyncio.sleep(0)
+
+    async def save_async(
+        self,
+        output_dir: Path | str | None = None,
+        chunk_size: int = 50000,
+        create_zip: bool = False,
+        export_format: str | None = None,
+        workers: int | None = 1,
+        progress_callback: Callable[[int, int], None] | None = None,
+        throttle_pause: float = 0.0,
+    ) -> list[Path]:
+        """
+        Asynchronous wrapper executing save in a separate thread
+        to maintain total event loop responsiveness and prevent freezing.
+        """
+        return await asyncio.to_thread(
+            self.save,
+            output_dir=output_dir,
+            chunk_size=chunk_size,
+            create_zip=create_zip,
+            export_format=export_format,
+            workers=workers,
+            progress_callback=progress_callback,
+            throttle_pause=throttle_pause,
+        )
+
     def save_csv(
         self,
         output_dir: Path | str | None = None,
         chunk_size: int = 50000,
         create_zip: bool = False,
         workers: int | None = None,
+        progress_callback: Callable[[int, int], None] | None = None,
+        throttle_pause: float = 0.0,
     ) -> list[Path]:
         """
         Streams tables to CSV in chunks.
-        Supports multi-core parallel processing without race conditions or deadlocks.
+        Supports single-pass streaming with O(1) memory or controlled multi-core processing without freezing the OS.
         """
         out_dir = (
             Path(output_dir)
@@ -632,10 +758,6 @@ class DataGenerator:
         out_dir.mkdir(parents=True, exist_ok=True)
         saved_files = []
 
-        # Determine workers
-        max_cpu = os.cpu_count() or 1
-        num_workers = workers if workers is not None and workers > 0 else max_cpu
-
         for table in self.tables:
             table_name = table.get("name", "data")
             total_rows = int(table.get("rows_count", 1000))
@@ -644,8 +766,10 @@ class DataGenerator:
             if output_file.exists():
                 output_file.unlink()
 
-            # For smaller datasets or single-worker requests, generate synchronously
-            if num_workers <= 1 or total_rows < 10000:
+            num_workers = self._resolve_safe_workers(workers, total_rows=total_rows)
+
+            # For smaller datasets, single-worker requests, or Celery, stream directly with O(1) memory
+            if num_workers <= 1:
                 rows_generated = 0
                 is_first_chunk = True
                 while rows_generated < total_rows:
@@ -654,9 +778,13 @@ class DataGenerator:
                     df.to_csv(output_file, mode="a", index=False, header=is_first_chunk)
                     rows_generated += current_chunk_size
                     is_first_chunk = False
+                    if progress_callback:
+                        progress_callback(rows_generated, total_rows)
+                    if throttle_pause > 0:
+                        time.sleep(throttle_pause)
             else:
                 # Parallel generation: calculate partition ranges with deterministic offsets
-                part_size = max(10000, (total_rows + num_workers - 1) // num_workers)
+                part_size = max(chunk_size, (total_rows + num_workers - 1) // num_workers)
                 partitions = []
                 offset = 0
                 part_idx = 0
@@ -666,39 +794,54 @@ class DataGenerator:
                     offset += c_size
                     part_idx += 1
 
-                # Generate header by writing schema column names first
-                dummy_df = self.generate_chunk(table, 1, row_offset=0)
+                # Generate header by writing schema column names first and register primary keys
+                dummy_df = self.generate_chunk(table, min(chunk_size, total_rows), row_offset=0)
                 dummy_df.iloc[0:0].to_csv(output_file, index=False)
 
-                # Process partitions in parallel
-                with ProcessPoolExecutor(max_workers=min(num_workers, len(partitions))) as executor:
-                    futures = {
-                        executor.submit(
-                            _worker_generate_csv_part,
-                            table,
-                            p_idx,
-                            p_rows,
-                            p_off,
-                            str(out_dir),
-                            self.config,
-                        ): p_idx
-                        for p_idx, p_rows, p_off in partitions
-                    }
-                    part_results = {}
-                    for future in as_completed(futures):
-                        p_file = future.result()
-                        p_idx = futures[future]
-                        part_results[p_idx] = p_file
+                registered_keys = {t: dict(f) for t, f in self.registry._store.items()}
+                part_results = {}
+                tmp_files_to_clean = []
 
-                # Deterministically assemble partition files in exact sequence into output CSV
-                with open(output_file, "a", encoding="utf-8") as outfile:
-                    for i in range(len(partitions)):
-                        tmp_p = Path(part_results[i])
-                        if tmp_p.exists():
-                            with open(tmp_p, "r", encoding="utf-8") as infile:
-                                for line in infile:
-                                    outfile.write(line)
-                            tmp_p.unlink()
+                try:
+                    with ProcessPoolExecutor(max_workers=min(num_workers, len(partitions))) as executor:
+                        futures = {
+                            executor.submit(
+                                _worker_generate_csv_part,
+                                table,
+                                p_idx,
+                                p_rows,
+                                p_off,
+                                str(out_dir),
+                                self.config,
+                                chunk_size,
+                                registered_keys,
+                            ): p_idx
+                            for p_idx, p_rows, p_off in partitions
+                        }
+                        for future in as_completed(futures):
+                            p_idx, p_file = future.result()
+                            part_results[p_idx] = p_file
+                            tmp_files_to_clean.append(Path(p_file))
+
+                    # Fast binary stream assembly via shutil.copyfileobj (zero CPU line-parsing overhead)
+                    with open(output_file, "ab") as outfile:
+                        for i in range(len(partitions)):
+                            tmp_p = Path(part_results[i])
+                            if tmp_p.exists():
+                                with open(tmp_p, "rb") as infile:
+                                    shutil.copyfileobj(infile, outfile, length=1024 * 1024)
+
+                finally:
+                    # Guarantee cleanup of all temporary partition files
+                    for tmp_p in tmp_files_to_clean:
+                        try:
+                            if tmp_p.exists():
+                                tmp_p.unlink()
+                        except OSError:
+                            pass
+
+                if progress_callback:
+                    progress_callback(total_rows, total_rows)
 
             saved_files.append(output_file)
 
@@ -758,6 +901,8 @@ class DataGenerator:
         output_dir: Path | str | None = None,
         chunk_size: int = 50000,
         create_zip: bool = True,
+        progress_callback: Callable[[int, int], None] | None = None,
+        throttle_pause: float = 0.0,
     ) -> list[Path]:
         """
         Generates ready-to-use NoSQL MongoDB collection dump files (.json)
@@ -801,6 +946,10 @@ class DataGenerator:
                         bson_doc = self._format_bson_record(rec, fields)
                         f.write(json.dumps(bson_doc, ensure_ascii=False) + "\n")
                     rows_generated += current_chunk_size
+                    if progress_callback:
+                        progress_callback(rows_generated, total_rows)
+                    if throttle_pause > 0:
+                        time.sleep(throttle_pause)
 
             saved_files.append(output_file)
             import_commands.append(
@@ -860,6 +1009,8 @@ class DataGenerator:
         output_dir: Path | str | None = None,
         chunk_size: int = 5000,
         create_zip: bool = True,
+        progress_callback: Callable[[int, int], None] | None = None,
+        throttle_pause: float = 0.0,
     ) -> list[Path]:
         """
         Generates ready-to-use Relational Database dump (dump.sql with DDL & DML)
@@ -939,6 +1090,10 @@ class DataGenerator:
                         f.write(";\n\n")
 
                     rows_generated += current_chunk_size
+                    if progress_callback:
+                        progress_callback(rows_generated, total_rows)
+                    if throttle_pause > 0:
+                        time.sleep(throttle_pause)
 
             f.write("COMMIT;\n")
 
@@ -986,9 +1141,11 @@ class DataGenerator:
         create_zip: bool = False,
         export_format: str | None = None,
         workers: int | None = None,
+        progress_callback: Callable[[int, int], None] | None = None,
+        throttle_pause: float = 0.0,
     ) -> list[Path]:
         """
-        Unified save method supporting CSV and NoSQL MongoDB database formats.
+        Unified save method supporting CSV, SQL, and NoSQL MongoDB database formats.
         Resolves format with priority: explicit argument -> config field ('format' / 'target_type') -> default 'csv'.
         """
         resolved_format = (
@@ -1005,6 +1162,8 @@ class DataGenerator:
                     output_dir=output_dir,
                     chunk_size=chunk_size,
                     create_zip=True,
+                    progress_callback=progress_callback,
+                    throttle_pause=throttle_pause,
                 )
             case (
                 "sql" | "postgres" | "postgresql" | "relational" | "rdbms" | "database"
@@ -1013,6 +1172,8 @@ class DataGenerator:
                     output_dir=output_dir,
                     chunk_size=min(chunk_size, 5000),
                     create_zip=True,
+                    progress_callback=progress_callback,
+                    throttle_pause=throttle_pause,
                 )
             case _:
                 return self.save_csv(
@@ -1020,6 +1181,8 @@ class DataGenerator:
                     chunk_size=chunk_size,
                     create_zip=create_zip,
                     workers=workers,
+                    progress_callback=progress_callback,
+                    throttle_pause=throttle_pause,
                 )
 
 
@@ -1029,10 +1192,16 @@ def run(
     output_dir: Path | str | None = None,
     export_format: str | None = None,
     workers: int | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
+    throttle_pause: float = 0.0,
 ) -> list[Path]:
     generator = DataGenerator(config=config, config_path=config_path)
     output_files = generator.save(
-        output_dir=output_dir, export_format=export_format, workers=workers
+        output_dir=output_dir,
+        export_format=export_format,
+        workers=workers,
+        progress_callback=progress_callback,
+        throttle_pause=throttle_pause,
     )
     for file_path in output_files:
         print(f"Generated -> {file_path}")
@@ -1052,7 +1221,13 @@ def main():
         "-w",
         type=int,
         default=None,
-        help="Number of parallel CPU worker processes (defaults to os.cpu_count())",
+        help="Number of parallel CPU worker processes (defaults to safe auto-detection, capped to prevent CPU saturation)",
+    )
+    parser.add_argument(
+        "--throttle",
+        type=float,
+        default=0.0,
+        help="Optional pause in seconds between chunks to throttle CPU usage (e.g. 0.01)",
     )
     parser.add_argument(
         "--format",
@@ -1208,6 +1383,8 @@ def main():
             config_path=args.config,
             output_dir=args.output_dir,
             export_format=args.format,
+            workers=args.workers,
+            throttle_pause=args.throttle,
         )
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
