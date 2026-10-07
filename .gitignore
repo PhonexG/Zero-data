@@ -16,3 +16,10 @@ output/
 
 # Documentation & Logs
 *.md
+
+# Direnv
+.direnv/
+celerybeat-schedule*
+
+*.nix
+*.lock

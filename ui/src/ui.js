@@ -91,7 +91,7 @@ function renderFieldRow(container, currentTable, field) {
       <label class="checkbox-label pk-wrapper">
         <input type="checkbox" class="field-pk-check" ${field.primary_key ? 'checked' : ''}> PK
       </label>
-      <button type="button" class="btn btn-outline toggle-anomalies-btn">⚙ Аномалії</button>
+      <button type="button" class="btn btn-outline toggle-anomalies-btn">Аномалії</button>
       <button type="button" class="btn btn-danger-link remove-field-btn">✕</button>
     </div>
     <div class="generator-params-box"></div>

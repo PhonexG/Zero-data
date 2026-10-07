@@ -1,6 +1,7 @@
 import { state, addTable, addFieldToTable, loadSchemaFromTemplate, validateStateBeforeGeneration, exportPayload } from './state.js';
 import { renderTabs, renderActiveTable } from './ui.js';
-import { createGenerationTask, pollTaskStatus, fetchCatalog, fetchTemplateConfig, triggerDownload } from './api.js';
+import { createGenerationTask, pollTaskStatus, fetchCatalog, fetchTemplateConfig, triggerDownload, generateConfigFromPrompt } from './api.js';
+import { initContextMenu } from './contextMenu.js';
 import { showToast } from './toast.js';
 
 // DOM-елементи
@@ -134,6 +135,40 @@ databaseTypeSelect.addEventListener('change', (e) => { state.databaseType = e.ta
  */
 function init() {
   loadCatalogList();
+
+  // Ініціалізація контекстного меню ШІ
+  const contextMenu = initContextMenu({
+    onPromptSubmit: async (prompt) => {
+      setBusy(true, "ШІ формує конфігурацію схеми...");
+      try {
+        const config = await generateConfigFromPrompt(prompt);
+        loadSchemaFromTemplate(config);
+        exportFormatSelect.value = state.exportFormat;
+        databaseTypeSelect.value = state.databaseType;
+        refreshUI();
+        showToast("Конфігурацію схеми успішно сформовано.", "success");
+      } finally {
+        setBusy(false);
+      }
+    },
+    onAddTable: () => {
+      addTable();
+      refreshUI();
+      showToast("Додано нову таблицю.", "info");
+    },
+    onGenerate: () => {
+      generateBtn.click();
+    }
+  });
+
+  const openAiMenuBtn = document.getElementById('openAiMenuBtn');
+  if (openAiMenuBtn) {
+    openAiMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rect = openAiMenuBtn.getBoundingClientRect();
+      contextMenu.open(Math.min(rect.left, window.innerWidth - 360), rect.bottom + 8);
+    });
+  }
 
   // Чистий старт з 1 порожньої таблиці
   const initialTable = addTable("table_1", 100);

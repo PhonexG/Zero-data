@@ -61,18 +61,23 @@ export function getActiveTable() {
 }
 
 export function loadSchemaFromTemplate(config) {
-  state.exportFormat = config.export_format || "csv";
-  state.databaseType = config.database_type || "relational";
+  const fmt = (config.export_format || config.format || config.target_type || "csv").toLowerCase();
+  state.exportFormat = (fmt === "nosql" || fmt === "mongodb" || fmt === "json") ? "json" : (fmt === "sql" || fmt === "postgres") ? "sql" : "csv";
+  state.databaseType = config.database_type || (state.exportFormat === "json" ? "document" : "relational");
 
-  state.tables = (config.tables || []).map(t => ({
+  const tables = config.tables && config.tables.length > 0
+    ? config.tables
+    : (config.fields ? [{ name: config.table_name || "data", rows_count: config.rows_count || 1000, fields: config.fields }] : []);
+
+  state.tables = tables.map(t => ({
     id: `tbl_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     name: t.name,
-    rows_count: t.rows_count,
+    rows_count: t.rows_count || 100,
     fields: (t.fields || []).map(f => ({
       id: `fld_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       name: f.name,
-      type: f.type,
-      generator: f.generator,
+      type: f.type || "string",
+      generator: f.generator || "random_name_dict",
       primary_key: Boolean(f.primary_key),
       params: f.params ? JSON.parse(JSON.stringify(f.params)) : {},
       edge_cases: f.edge_cases ? JSON.parse(JSON.stringify(f.edge_cases)) : null

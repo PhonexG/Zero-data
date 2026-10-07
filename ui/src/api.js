@@ -84,3 +84,24 @@ export function triggerDownload(downloadUrl) {
   link.click();
   link.remove();
 }
+/**
+ * 6. Генерація схеми за текстовим промтом через ШІ (AIOperator)
+ */
+export async function generateConfigFromPrompt(prompt) {
+  const response = await fetch('/api/v1/ai/prompt/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: prompt.trim() })
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `Помилка сервера ШІ (${response.status})`);
+  }
+
+  const data = await response.json();
+  if (!data.config) {
+    throw new Error("Сервер не повернув конфігурацію схеми.");
+  }
+  return data.config;
+}
