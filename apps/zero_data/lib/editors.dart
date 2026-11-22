@@ -491,15 +491,29 @@ class _SourceDialogState extends State<_SourceDialog> {
   );
 }
 
-Future<bool?> editConnection(BuildContext context, ZeroApi api) =>
-    showDialog<bool>(
-      context: context,
-      builder: (_) => _ConnectionDialog(api: api),
-    );
+Future<bool?> editConnection(
+  BuildContext context,
+  ZeroApi api, {
+  bool llmConfigured = false,
+  Json aiStatus = const {},
+}) => showDialog<bool>(
+  context: context,
+  builder: (_) => _ConnectionDialog(
+    api: api,
+    llmConfigured: llmConfigured,
+    aiStatus: aiStatus,
+  ),
+);
 
 class _ConnectionDialog extends StatefulWidget {
-  const _ConnectionDialog({required this.api});
+  const _ConnectionDialog({
+    required this.api,
+    this.llmConfigured = false,
+    this.aiStatus = const {},
+  });
   final ZeroApi api;
+  final bool llmConfigured;
+  final Json aiStatus;
   @override
   State<_ConnectionDialog> createState() => _ConnectionDialogState();
 }
@@ -540,6 +554,16 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
           const SizedBox(height: 14),
           const InfoNote(
             'Tokens stay in memory and never enter your schema. Configure the model separately with server-side ZDG_LLM_* variables.',
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              widget.llmConfigured
+                  ? 'Config assistant: ${widget.aiStatus['model'] ?? 'LLM'} (${widget.aiStatus['status'] ?? 'ready'})'
+                  : 'Config assistant: not configured · Data generation is 100% offline on CPU.',
+              style: const TextStyle(color: muted, fontSize: 12),
+            ),
           ),
           if (_error != null)
             Text(

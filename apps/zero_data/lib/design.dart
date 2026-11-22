@@ -107,6 +107,19 @@ class Eyebrow extends StatelessWidget {
   );
 }
 
+class HelpTip extends StatelessWidget {
+  const HelpTip(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: message,
+    child: const Padding(
+      padding: EdgeInsets.all(2),
+      child: Icon(Icons.help_outline, size: 16, color: muted),
+    ),
+  );
+}
+
 class InfoNote extends StatelessWidget {
   const InfoNote(this.text, {super.key, this.warning = false});
   final String text;

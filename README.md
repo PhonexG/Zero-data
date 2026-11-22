@@ -39,13 +39,23 @@ Generation, buffered writing and replay audit are measured separately. The older
 
 ## Quick start (1-click launch)
 
-From the repository root on NixOS:
+From the repository root:
 
 ```sh
-# 1-click Linux Desktop app (auto-starts local Python backend sidecar on a free loopback port):
-nix run .#desktop
+# 1-click Linux Desktop app (auto-starts local Python backend sidecar):
+./zero-data
 
 # 1-click Web UI + API server at http://127.0.0.1:8000:
+./zero-data web
+
+# Install desktop application menu shortcut (~/.local/share/applications):
+./zero-data install
+```
+
+Or directly via Nix flakes:
+
+```sh
+nix run .#desktop
 nix run .#web
 ```
 

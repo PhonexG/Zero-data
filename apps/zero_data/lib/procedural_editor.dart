@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'design.dart';
 import 'editors.dart';
+import 'l10n.dart';
 
 /// Only an empty authoring scaffold: no domain text, dictionary or production preset.
 Json blankRulePack(String name) => {
@@ -194,30 +195,34 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Eyebrow('02 / Text & training scenarios'),
-          const SizedBox(height: 10),
-          const Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              Chip(label: Text('Contract →')),
-              Chip(label: Text('Entities & facts →')),
-              Chip(label: Text('Grammar →')),
-              Chip(label: Text('Paths →')),
-              Chip(label: Text('Coverage → preview & audit')),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      tr(
+                        'Text & training scenarios (LoRA DSL)',
+                        'Сценарії (LoRA DSL)',
+                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      '${_packs.length} ${tr('packs', 'паків')} · ${tables.length} ${tr('scenarios', 'сценаріїв')}',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    const HelpTip(
+                      'Author semantics, grammar and complete paths offline without a model. Quality is audited after writing JSONL.',
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Meaning first. Text follows.',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Author semantics, grammar and complete paths. One plan keeps requests, facts and targets coherent — offline, without a model or built-in dictionaries.',
-            style: TextStyle(color: muted, height: 1.5),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -317,10 +322,6 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
               padding: const EdgeInsets.only(top: 10),
               child: InfoNote('$note'),
             ),
-          const SizedBox(height: 14),
-          const InfoNote(
-            'No model means language and domain rules must be supplied explicitly. Exact token budgets need your local tokenizer. Quality is audited after writing JSONL, not assumed from the format.',
-          ),
         ],
       ),
     );

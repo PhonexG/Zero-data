@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'catalog.dart';
 import 'dataset_editor.dart';
 import 'design.dart';
 import 'editors.dart';
@@ -15,6 +16,8 @@ import 'platform_web.dart' if (dart.library.io) 'platform_io.dart' as platform;
 import 'procedural_editor.dart';
 import 'save_web.dart' if (dart.library.io) 'save_io.dart' as files;
 import 'visual_editors.dart';
+
+enum _BuilderMode { tables, scenarios }
 
 void main([List<String> args = const []]) {
   String? apiUrl;
@@ -87,6 +90,7 @@ class _WorkspaceState extends State<Workspace> {
       _dirty = false;
   CancelToken? _previewCancel, _benchmarkCancel;
   int _pageIndex = 0, _revision = 0, _previewRows = 10;
+  _BuilderMode _builderMode = _BuilderMode.tables;
   String? _connectionError;
   Timer? _poll, _draftTimer;
   void Function()? _unlistenRoute;
@@ -418,12 +422,40 @@ class _WorkspaceState extends State<Workspace> {
       _qualityNotes = [];
       _benchmark = {};
       _execution = {};
+      final tables = config['tables'] as List? ?? const [];
+      final hasOrdinary = tables.any((t) => t is Map && t['scenario'] == null);
+      final hasScenario = tables.any((t) => t is Map && t['scenario'] != null);
+      if (hasScenario && !hasOrdinary) {
+        _builderMode = _BuilderMode.scenarios;
+      } else if (hasOrdinary && !hasScenario) {
+        _builderMode = _BuilderMode.tables;
+      }
       if (rebuild) _revision++;
     });
   }
 
+  bool get _isBlankSchema {
+    final tables = _schema['tables'] as List? ?? const [];
+    final packs = _schema['rule_packs'] as Map?;
+    if (tables.length != 1 || (packs != null && packs.isNotEmpty)) return false;
+    final t = tables.first as Json;
+    final fields = t['fields'] as List? ?? const [];
+    return t['scenario'] == null &&
+        t['name'] == 'data' &&
+        fields.length == 1 &&
+        fields.first['name'] == 'id' &&
+        fields.first['generator'] == 'sequence';
+  }
+
   Future<void> _connectionSettings() async {
-    if (await editConnection(context, _api) == true && mounted) {
+    if (await editConnection(
+              context,
+              _api,
+              llmConfigured: _health['llm_configured'] == true,
+              aiStatus: _aiStatus,
+            ) ==
+            true &&
+        mounted) {
       await _run(_connect);
     }
   }
@@ -653,10 +685,11 @@ class _WorkspaceState extends State<Workspace> {
             const LinearProgressIndicator(minHeight: 2)
           else
             const SizedBox(height: 2),
+          if (_pageIndex == 0) _builderActionBar(wide),
           Expanded(
             child: SingleChildScrollView(
               key: ValueKey('page-$_pageIndex'),
-              padding: EdgeInsets.all(wide ? 32 : 18),
+              padding: EdgeInsets.all(wide ? 24 : 16),
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
@@ -831,32 +864,6 @@ class _WorkspaceState extends State<Workspace> {
             ),
           ),
         const Spacer(),
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              border: Border.all(color: stroke),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.bolt, size: 20, color: mint),
-                SizedBox(height: 10),
-                Text(
-                  'Start from nothing.',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  'Offline rules. No input dataset. No model required.',
-                  style: TextStyle(color: muted, fontSize: 11, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-        ),
         const Padding(
           padding: EdgeInsets.fromLTRB(24, 4, 24, 22),
           child: Text(
@@ -928,129 +935,425 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
 
+  void _applyArchetype(ArchetypeInfo arch) {
+    final next = arch.build();
+    next['project_name'] = _schema['project_name'] ?? 'dataset';
+    _replaceSchema(next, rebuild: true);
+    setState(() {
+      _builderMode = arch.id == 'sft_dsl'
+          ? _BuilderMode.scenarios
+          : _BuilderMode.tables;
+    });
+  }
+
+  Future<void> _pickArchetype() async {
+    final chosen = await showDialog<ArchetypeInfo>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr('Templates & archetypes', 'Шаблони та архетипи')),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final arch in structuralArchetypes)
+                ListTile(
+                  leading: Icon(arch.icon, color: mint),
+                  title: Text(tr(arch.titleEn, arch.titleUk)),
+                  onTap: () => Navigator.pop(context, arch),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('Cancel', 'Скасувати')),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null && mounted) _applyArchetype(chosen);
+  }
+
+  Future<void> _openAiDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('AI Config Assistant', 'AI-помічник схеми')),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${_aiStatus['model'] ?? 'LLM'} · ${_aiStatus['status'] ?? 'ready'} · ${tr('generated data stays 100% offline', 'генерація даних залишається 100% офлайн')}',
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _prompt,
+                minLines: 3,
+                maxLines: 6,
+                decoration: InputDecoration(
+                  labelText: tr(
+                    'Describe the dataset or schema changes',
+                    'Опишіть датасет або зміни схеми',
+                  ),
+                  hintText: tr(
+                    'Include language, field meanings, row count and any relationships.',
+                    'Вкажіть мову, значення полів, кількість рядків та зв’язки.',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const InfoNote(
+                'Model requests use your configured provider. Offline rules and generators never call a model.',
+                warning: true,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(tr('Close', 'Закрити')),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: _busy || !_connected || _health['llm_configured'] != true
+                ? null
+                : () {
+                    Navigator.pop(dialogContext);
+                    unawaited(_run(_plan));
+                  },
+            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+            label: Text(tr('Apply with model', 'Застосувати з моделлю')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _builderActionBar(bool wide) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 14, vertical: 10),
+    decoration: const BoxDecoration(
+      color: panel,
+      border: Border(bottom: BorderSide(color: stroke)),
+    ),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: wide ? 185 : 145,
+              child: TextFormField(
+                key: ValueKey('project-$_revision'),
+                initialValue: _schema['project_name'] as String,
+                decoration: InputDecoration(
+                  labelText: tr('Dataset name', 'Назва датасету'),
+                ),
+                onChanged: (v) {
+                  _schema['project_name'] = v;
+                  _markDirty();
+                },
+              ),
+            ),
+            IconButton(
+              tooltip: tr('Undo (Ctrl+Z)', 'Скасувати (Ctrl+Z)'),
+              onPressed: _undoStack.isEmpty ? null : _undoSchema,
+              icon: const Icon(Icons.undo, size: 19),
+            ),
+            IconButton(
+              tooltip: tr('Redo (Ctrl+Shift+Z)', 'Повторити (Ctrl+Shift+Z)'),
+              onPressed: _redoStack.isEmpty ? null : _redoSchema,
+              icon: const Icon(Icons.redo, size: 19),
+            ),
+            PopupMenuButton<String>(
+              tooltip: tr('Schema menu', 'Меню схеми'),
+              onSelected: (action) {
+                switch (action) {
+                  case 'new':
+                    unawaited(
+                      _run(() async {
+                        if (await confirm(
+                          context,
+                          'Start a new blank schema? Unsaved changes will be lost.',
+                        )) {
+                          _replaceSchema(emptySchema(), rebuild: true);
+                          _prompt.clear();
+                        }
+                      }),
+                    );
+                  case 'templates':
+                    unawaited(_pickArchetype());
+                  case 'import':
+                    unawaited(_run(_importSchema));
+                  case 'save':
+                    unawaited(
+                      _run(() async {
+                        final config = await _api.validate(_schema);
+                        if (await _api.saveSchema(config)) {
+                          _message(tr('Schema saved.', 'Схему збережено.'));
+                        }
+                      }),
+                    );
+                  case 'json':
+                    unawaited(_run(_editSchemaJson));
+                  case 'options':
+                    unawaited(
+                      _run(() async {
+                        final config = await editSettings(context, _schema);
+                        if (config != null) {
+                          _replaceSchema(config, rebuild: true);
+                        }
+                      }),
+                    );
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'new',
+                  enabled: !_busy,
+                  child: Text(tr('New blank schema', 'Нова схема')),
+                ),
+                PopupMenuItem(
+                  value: 'templates',
+                  enabled: !_busy,
+                  child: Text(tr('Templates…', 'Шаблони…')),
+                ),
+                PopupMenuItem(
+                  value: 'import',
+                  enabled: !_busy && _connected,
+                  child: Text(tr('Import JSON…', 'Імпорт JSON…')),
+                ),
+                PopupMenuItem(
+                  value: 'save',
+                  enabled: !_busy && _connected,
+                  child: Text(tr('Save schema', 'Зберегти схему')),
+                ),
+                PopupMenuItem(
+                  value: 'json',
+                  enabled: !_busy && _connected,
+                  child: Text(tr('Edit full JSON', 'Редагувати JSON')),
+                ),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'options',
+                  enabled: !_busy,
+                  child: Text(tr('Dataset options', 'Опції датасету')),
+                ),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: stroke),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr('Schema', 'Схема'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_drop_down, size: 18),
+                  ],
+                ),
+              ),
+            ),
+            if (_health['llm_configured'] == true)
+              OutlinedButton.icon(
+                onPressed: _busy || !_connected ? null : _openAiDialog,
+                icon: const Icon(
+                  Icons.auto_awesome_outlined,
+                  size: 17,
+                  color: mint,
+                ),
+                label: const Text('AI'),
+              ),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            DropdownButton<int>(
+              value: _previewRows,
+              underline: const SizedBox.shrink(),
+              items: [5, 10, 20, 50]
+                  .map(
+                    (n) => DropdownMenuItem(
+                      value: n,
+                      child: Text(
+                        '$n ${tr('rows', 'ряд.')}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _busy
+                  ? null
+                  : (n) => setState(() => _previewRows = n!),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy || !_connected ? null : () => _run(_showPreview),
+              icon: const Icon(Icons.visibility_outlined, size: 17),
+              label: Text(tr('Preview', 'Прев’ю')),
+            ),
+            if (_previewBusy)
+              OutlinedButton.icon(
+                onPressed: () => _previewCancel?.cancel(),
+                icon: const Icon(Icons.stop, size: 17),
+                label: Text(tr('Cancel', 'Скасувати')),
+              ),
+            FilledButton.icon(
+              onPressed: _busy || !_connected ? null : () => _run(_generate),
+              icon: const Icon(Icons.play_arrow, size: 18),
+              label: Text(tr('Generate', 'Згенерувати')),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   Widget _dataset() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Eyebrow('Synthetic data / from scratch'),
-      const SizedBox(height: 10),
-      Text(
-        'Your data. Your rules.',
-        style: Theme.of(context).textTheme.headlineLarge,
-      ),
-      const SizedBox(height: 9),
-      const Text(
-        'Choose a destination, describe your columns, then generate at the scale you need.',
-        style: TextStyle(color: muted, fontSize: 14),
-      ),
       if (_connectionError != null)
         Padding(
-          padding: const EdgeInsets.only(top: 18),
+          padding: const EdgeInsets.only(bottom: 16),
           child: InfoNote(
             'Backend unavailable. You can still design your columns. Start the server, then reconnect. $_connectionError',
             warning: true,
           ),
         ),
-      const SizedBox(height: 22),
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 230,
-            child: TextFormField(
-              key: ValueKey('project-$_revision'),
-              initialValue: _schema['project_name'] as String,
-              decoration: InputDecoration(
-                labelText: tr('Dataset name', 'Назва датасету'),
-              ),
-              onChanged: (v) {
-                _schema['project_name'] = v;
-                _markDirty();
-              },
+      OutputPicker(
+        config: _schema,
+        onChanged: _replaceSchema,
+        modeSwitcher: SegmentedButton<_BuilderMode>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+              value: _BuilderMode.tables,
+              icon: const Icon(Icons.table_chart_outlined, size: 16),
+              label: Text(tr('Tables', 'Таблиці')),
             ),
-          ),
-          IconButton(
-            tooltip: tr('Undo (Ctrl+Z)', 'Скасувати (Ctrl+Z)'),
-            onPressed: _undoStack.isEmpty ? null : _undoSchema,
-            icon: const Icon(Icons.undo, size: 19),
-          ),
-          IconButton(
-            tooltip: tr('Redo (Ctrl+Shift+Z)', 'Повторити (Ctrl+Shift+Z)'),
-            onPressed: _redoStack.isEmpty ? null : _redoSchema,
-            icon: const Icon(Icons.redo, size: 19),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                    if (await confirm(
-                      context,
-                      'Start a new blank schema? Unsaved changes will be lost.',
-                    )) {
-                      _replaceSchema(emptySchema(), rebuild: true);
-                      _prompt.clear();
-                    }
-                  }),
-            icon: const Icon(Icons.add, size: 17),
-            label: const Text('New'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy || !_connected ? null : () => _run(_importSchema),
-            icon: const Icon(Icons.file_open_outlined, size: 17),
-            label: const Text('Import'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy || !_connected
-                ? null
-                : () => _run(() async {
-                    final config = await _api.validate(_schema);
-                    if (await _api.saveSchema(config)) {
-                      _message('Schema saved.');
-                    }
-                  }),
-            icon: const Icon(Icons.save_outlined, size: 17),
-            label: const Text('Save schema'),
-          ),
-          IconButton(
-            tooltip: 'Full schema JSON',
-            onPressed: _busy || !_connected
-                ? null
-                : () => _run(_editSchemaJson),
-            icon: const Icon(Icons.code, size: 20),
-          ),
-          IconButton(
-            tooltip: 'Dataset options',
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                    final config = await editSettings(context, _schema);
-                    if (config != null) _replaceSchema(config, rebuild: true);
-                  }),
-            icon: const Icon(Icons.tune, size: 20),
-          ),
-        ],
+            ButtonSegment(
+              value: _BuilderMode.scenarios,
+              icon: const Icon(Icons.auto_stories_outlined, size: 16),
+              label: Text(tr('Scenarios (DSL)', 'Сценарії (DSL)')),
+            ),
+          ],
+          selected: {_builderMode},
+          onSelectionChanged: (s) => setState(() => _builderMode = s.first),
+        ),
       ),
-      const SizedBox(height: 26),
-      OutputPicker(config: _schema, onChanged: _replaceSchema),
-      const SizedBox(height: 24),
-      ProceduralPanel(
-        config: _schema,
-        api: _api,
-        connected: _connected,
-        onChanged: _replaceSchema,
-        preview: _proceduralPreview,
-        qualityNotes: _qualityNotes,
-      ),
-      const SizedBox(height: 24),
-      SchemaPanel(
-        key: ValueKey('schema-$_revision'),
-        config: _schema,
-        fieldErrors: _fieldErrors,
-        onInPlaceEdit: _markDirty,
-        onChanged: _replaceSchema,
-      ),
-      const SizedBox(height: 22),
+      if (_isBlankSchema) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              tr('Quick templates:', 'Швидкі шаблони:'),
+              style: const TextStyle(fontSize: 12, color: muted),
+            ),
+            for (final arch in structuralArchetypes)
+              ActionChip(
+                avatar: Icon(arch.icon, size: 15, color: mint),
+                label: Text(
+                  tr(arch.titleEn, arch.titleUk),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                onPressed: () => _applyArchetype(arch),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 16),
+      if (_builderMode == _BuilderMode.tables)
+        SchemaPanel(
+          key: ValueKey('schema-$_revision'),
+          config: _schema,
+          fieldErrors: _fieldErrors,
+          onInPlaceEdit: _markDirty,
+          onChanged: _replaceSchema,
+        )
+      else
+        ProceduralPanel(
+          config: _schema,
+          api: _api,
+          connected: _connected,
+          onChanged: _replaceSchema,
+          preview: _proceduralPreview,
+          qualityNotes: _qualityNotes,
+        ),
+      if (_preview.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        SectionCard(
+          padding: 18,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('Preview', 'Попередній перегляд'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr('Close preview', 'Закрити прев’ю'),
+                    onPressed: () => setState(() {
+                      _preview = {};
+                      _proceduralPreview = {};
+                    }),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final table in _preview.entries)
+                if (_proceduralPreview.containsKey(table.key))
+                  ScenarioPreview(
+                    name: table.key,
+                    rows: List<Json>.from(table.value as List),
+                    fieldNames:
+                        (_schema['rule_packs']
+                                as Json?)?[(_schema['tables'] as List).firstWhere(
+                              (t) => t['name'] == table.key,
+                            )['scenario']['pack']]?['profile']?['field_names']
+                            as Json? ??
+                        {},
+                  )
+                else
+                  _previewTable(
+                    table.key,
+                    List<Json>.from(table.value as List),
+                  ),
+              for (final note in _qualityNotes) InfoNote('$note'),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
       ExecutionPanel(
         key: ValueKey('execution-$_revision'),
         config: _schema,
@@ -1074,134 +1377,6 @@ class _WorkspaceState extends State<Workspace> {
             ),
           ),
         ),
-      const SizedBox(height: 22),
-      SectionCard(
-        padding: 18,
-        child: ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          leading: const Icon(
-            Icons.auto_awesome_outlined,
-            color: mint,
-            size: 20,
-          ),
-          title: const Text('Config assistant · optional'),
-          subtitle: Text(
-            _health['llm_configured'] == true
-                ? '${_aiStatus['model'] ?? 'LLM'} · ${_aiStatus['status'] ?? 'ready'} · generated data remains 100% offline'
-                : 'Optional schema assistant. Data generation is always 100% offline on CPU.',
-            style: const TextStyle(color: muted, fontSize: 12),
-          ),
-          children: [
-            const SizedBox(height: 12),
-            TextField(
-              controller: _prompt,
-              minLines: 3,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Describe the dataset or schema changes',
-                hintText:
-                    'Include language, field meanings, row count and any relationships.',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed:
-                    _busy || !_connected || _health['llm_configured'] != true
-                    ? null
-                    : () => _run(_plan),
-                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                label: const Text('Create / change schema with model'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const InfoNote(
-              'Reference documents are managed separately. Model requests can cost money; offline text patterns do not call a model.',
-              warning: true,
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 22),
-      SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 14,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 155,
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _previewRows,
-                    decoration: const InputDecoration(
-                      labelText: 'Preview rows',
-                    ),
-                    items: [5, 10, 20, 50]
-                        .map(
-                          (n) => DropdownMenuItem(value: n, child: Text('$n')),
-                        )
-                        .toList(),
-                    onChanged: _busy
-                        ? null
-                        : (n) => setState(() => _previewRows = n!),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _busy || !_connected
-                      ? null
-                      : () => _run(_showPreview),
-                  icon: const Icon(Icons.visibility_outlined, size: 18),
-                  label: const Text('Preview data'),
-                ),
-                if (_previewBusy)
-                  OutlinedButton.icon(
-                    onPressed: () => _previewCancel?.cancel(),
-                    icon: const Icon(Icons.stop, size: 18),
-                    label: Text(tr('Cancel preview', 'Скасувати прев’ю')),
-                  ),
-                FilledButton.icon(
-                  onPressed: _busy || !_connected
-                      ? null
-                      : () => _run(_generate),
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Generate dataset'),
-                ),
-              ],
-            ),
-            if (_preview.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              for (final table in _preview.entries)
-                if (_proceduralPreview.containsKey(table.key))
-                  ScenarioPreview(
-                    name: table.key,
-                    rows: List<Json>.from(table.value as List),
-                    fieldNames:
-                        (_schema['rule_packs']
-                                as Json?)?[(_schema['tables'] as List).firstWhere(
-                              (t) => t['name'] == table.key,
-                            )['scenario']['pack']]?['profile']?['field_names']
-                            as Json? ??
-                        {},
-                  )
-                else
-                  _previewTable(
-                    table.key,
-                    List<Json>.from(table.value as List),
-                  ),
-              for (final note in _qualityNotes) InfoNote('$note'),
-            ],
-            const SizedBox(height: 14),
-            const Text(
-              'Nothing is uploaded for offline rules. Check model-generated content before using it for training.',
-              style: TextStyle(color: muted, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
       const SizedBox(height: 18),
     ],
   );

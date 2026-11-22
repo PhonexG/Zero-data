@@ -13,7 +13,11 @@ import 'package:zero_data/main.dart';
 import 'package:zero_data/procedural_editor.dart';
 import 'package:zero_data/design.dart';
 
-ZeroApi mockApi({List<String>? calls, bool connected = true}) => ZeroApi(
+ZeroApi mockApi({
+  List<String>? calls,
+  bool connected = true,
+  bool llmConfigured = false,
+}) => ZeroApi(
   baseUrl: 'http://127.0.0.1:8000',
   client: MockClient((request) async {
     calls?.add('${request.method} ${request.url.path}');
@@ -21,11 +25,14 @@ ZeroApi mockApi({List<String>? calls, bool connected = true}) => ZeroApi(
     final Object data = switch (request.url.path) {
       '/api/v1/health/' => {
         'version': 2,
-        'llm_configured': false,
+        'llm_configured': llmConfigured,
         'cpu_capacity': 12,
         'recommended_workers': 6,
       },
-      '/api/v1/ai/status/' => {'configured': false, 'status': 'unconfigured'},
+      '/api/v1/ai/status/' =>
+        llmConfigured
+            ? {'configured': true, 'status': 'ready', 'model': 'test-model'}
+            : {'configured': false, 'status': 'unconfigured'},
       '/api/v1/tasks/' || '/api/v1/sources/' => <Json>[],
       '/api/v1/schema/validate/' => {
         'config': jsonDecode(request.body),
@@ -128,14 +135,23 @@ void main() {
     await render(tester, mockApi());
     expect(find.text('Zero-Data'), findsOneWidget);
     expect(find.byType(SchemaPanel), findsOneWidget);
-    final optional = find.text('Config assistant · optional');
-    await tester.ensureVisible(optional);
-    await tester.tap(optional);
-    await tester.pumpAndSettle();
-    final modelButton = tester.widget<FilledButton>(
-      find.widgetWithIcon(FilledButton, Icons.auto_awesome_outlined).first,
+    expect(find.byType(ProceduralPanel), findsNothing);
+    expect(find.text('AI'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      ZeroDataApp(
+        key: const ValueKey('llm-on'),
+        api: mockApi(llmConfigured: true),
+      ),
     );
-    expect(modelButton.onPressed, isNull);
+    await tester.pumpAndSettle();
+    expect(find.text('AI'), findsOneWidget);
+    await tester.tap(find.text('AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI Config Assistant'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -186,9 +202,11 @@ void main() {
 
   testWidgets('advanced settings remain accessible', (tester) async {
     await render(tester, mockApi());
-    final advanced = find.byTooltip('Dataset options');
-    await tester.ensureVisible(advanced);
-    await tester.tap(advanced);
+    final schemaMenu = find.byTooltip('Schema menu');
+    await tester.ensureVisible(schemaMenu);
+    await tester.tap(schemaMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dataset options'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(
       find.text('Enable train / validation / test splits'),
@@ -241,34 +259,48 @@ void main() {
     },
   );
 
-  testWidgets('goal cards explain CSV, JSONL, PostgreSQL and BSON', (
+  testWidgets('compact format chips and More menu expose all 13 formats', (
     tester,
   ) async {
     await render(tester, mockApi(), size: const Size(1440, 1000));
-    expect(find.text('Tables & statistics'), findsOneWidget);
-    expect(find.text('LLM & ML datasets'), findsOneWidget);
-    expect(find.text('MongoDB'), findsOneWidget);
+    expect(find.byKey(const ValueKey('format-csv')), findsOneWidget);
+    expect(find.byKey(const ValueKey('format-jsonl')), findsOneWidget);
+    expect(find.byKey(const ValueKey('format-parquet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('format-sql')), findsOneWidget);
+    expect(find.byKey(const ValueKey('format-bson')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('format-bson')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Binary document streams'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('format-more')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SQLite DB'), findsOneWidget);
+    await tester.tap(find.textContaining('SQLite DB'));
+    await tester.pumpAndSettle();
+    expect(find.text('SQLite DB'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('workers and sharding are in the main workflow', (tester) async {
+  testWidgets('workers and sharding expand from compact execution summary', (
+    tester,
+  ) async {
     await render(tester, mockApi(), size: const Size(1440, 1000));
     final panel = find.byType(ExecutionPanel);
     await tester.ensureVisible(panel);
+    expect(find.text('Run sample'), findsOneWidget);
+    expect(find.text('Parallel workers'), findsNothing);
+    await tester.tap(find.text('Configure'));
+    await tester.pumpAndSettle();
     expect(find.text('Parallel workers'), findsOneWidget);
     expect(find.text('Source rows per file'), findsOneWidget);
-    expect(find.text('Run sample'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('guided text mask can be added without JSON', (tester) async {
     await render(tester, mockApi(), size: const Size(1440, 1000));
-    final text = find.widgetWithIcon(OutlinedButton, Icons.notes);
-    await tester.ensureVisible(text);
-    await tester.tap(text);
+    final presets = find.byTooltip('Quick presets');
+    await tester.ensureVisible(presets);
+    await tester.tap(presets);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Text / pattern'));
     await tester.pumpAndSettle();
     expect(find.byType(FieldEditor), findsOneWidget);
     await tester.enterText(
@@ -552,17 +584,24 @@ void main() {
     },
   );
 
-  testWidgets('structural archetypes populate empty scaffolds', (tester) async {
-    await render(tester, mockApi(), size: const Size(1440, 1000));
-    final chip = find.text('1:N Relational');
-    await tester.ensureVisible(chip);
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(find.text('parent'), findsWidgets);
-    expect(find.text('child'), findsWidgets);
-    expect(find.text('SCHEMA RELATIONS (ER)'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'structural archetypes populate empty scaffolds and mode switches',
+    (tester) async {
+      await render(tester, mockApi(), size: const Size(1440, 1000));
+      final chip = find.text('1:N Relational');
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(find.text('parent'), findsWidgets);
+      expect(find.text('child'), findsWidgets);
+      expect(find.text('SCHEMA RELATIONS (ER)'), findsOneWidget);
+      await tester.tap(find.text('Scenarios (DSL)'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProceduralPanel), findsOneWidget);
+      expect(find.byType(SchemaPanel), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('foreign_key syncs parent_field and type from parent PK', (
     tester,

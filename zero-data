@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CMD="${1:-desktop}"
+shift || true
+
+usage() {
+  cat <<'EOF'
+Zero-Data 1-click launcher
+
+Usage:
+  ./zero-data [desktop]    Launch Linux Desktop app (auto-starts local backend)
+  ./zero-data web          Launch Web UI + API server at http://127.0.0.1:8000
+  ./zero-data install      Install desktop menu entry & icon (~/.local/share/applications)
+  ./zero-data rebuild      Rebuild Linux Desktop and Web release bundles
+  ./zero-data help         Show this help
+EOF
+}
+
+case "$CMD" in
+  desktop)
+    BUNDLE="$ROOT/.cache/flutter-build/linux/x64/release/bundle/zero_data"
+    if command -v nix >/dev/null 2>&1; then
+      exec nix run "$ROOT#desktop" -- "$@"
+    elif [ -x "$BUNDLE" ] && command -v python3 >/dev/null 2>&1; then
+      export ZDG_PYTHON="${ZDG_PYTHON:-$(command -v python3)}"
+      export ZDG_PYTHONPATH="$ROOT/src"
+      exec "$BUNDLE" "$@"
+    else
+      echo "Error: 'nix' not found and standalone bundle missing at $BUNDLE." >&2
+      exit 1
+    fi
+    ;;
+  web)
+    WEB_DIR="$ROOT/.cache/flutter-build/web"
+    if command -v nix >/dev/null 2>&1; then
+      exec nix run "$ROOT#web" -- "$@"
+    elif [ -f "$WEB_DIR/index.html" ] && command -v python3 >/dev/null 2>&1; then
+      export PYTHONPATH="$ROOT/src:${PYTHONPATH:-}"
+      export ZDG_WEB_DIR="$WEB_DIR"
+      echo "Serving Zero-Data Web + API on http://127.0.0.1:${ZDG_PORT:-8000}"
+      exec python3 -m zero_data.server "$@"
+    else
+      echo "Error: 'nix' not found and Web bundle missing at $WEB_DIR." >&2
+      exit 1
+    fi
+    ;;
+  install)
+    APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+    mkdir -p "$APP_DIR" "$ICON_DIR"
+    cp "$ROOT/apps/zero_data/linux/zero_data.svg" "$ICON_DIR/zero_data.svg"
+    sed "s|^Exec=.*|Exec=\"$ROOT/zero-data\" desktop|" \
+      "$ROOT/apps/zero_data/linux/local.zerodata.zero_data.desktop" \
+      > "$APP_DIR/local.zerodata.zero_data.desktop"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
+    fi
+    echo "Installed desktop entry: $APP_DIR/local.zerodata.zero_data.desktop"
+    ;;
+  rebuild)
+    if ! command -v nix >/dev/null 2>&1; then
+      echo "Error: 'nix' is required to rebuild bundles." >&2
+      exit 1
+    fi
+    nix develop "$ROOT" --command python "$ROOT/scripts/workspace.py" linux
+    nix develop "$ROOT" --command python "$ROOT/scripts/workspace.py" web
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $CMD" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
