@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins*
+.pub-cache/
+.pub/
+build
+coverage/
+.idea/
+*.iml
+*.log
+*.swp
+app.*.symbols
+app.*.map.json
+.widget_preview/

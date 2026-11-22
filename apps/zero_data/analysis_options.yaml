@@ -1,0 +1,10 @@
+include: package:flutter_lints/flutter.yaml
+analyzer:
+  exclude:
+    - build/**
+    - linux/**
+    - web/**
+linter:
+  rules:
+    unawaited_futures: true
+    use_build_context_synchronously: true

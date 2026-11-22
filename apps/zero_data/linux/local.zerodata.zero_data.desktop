@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Zero-Data
+Comment=Local-first synthetic dataset workspace for tables, SQL, NoSQL and SFT/DPO
+Exec=zero_data
+Icon=zero_data
+Terminal=false
+Categories=Development;Science;Utility;
+StartupWMClass=local.zerodata.zero_data

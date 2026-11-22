@@ -1,0 +1,85 @@
+Zero-Data Non-Commercial Source License
+Version 1.0
+
+Copyright (c) 2026 [Oleksandr Honcharuk]
+Project: 
+Commercial permission contact: oleksandrg881@gmail.com
+
+This is a custom source-available license, not an OSI-approved open-source
+license. The bracketed fields identify the licensor and must be completed
+before publication. No placeholder grants rights on behalf of any person.
+
+1. Scope and definitions
+
+"Software" means the original source code, accompanying documentation,
+configuration and compiled versions distributed under this license.
+"Licensor" means the copyright holder(s) identified above.
+"You" means the individual or legal entity exercising the permissions.
+
+"Non-Commercial Use" means use solely for personal, educational, academic
+or public-interest purposes that is not primarily intended for commercial
+advantage or monetary compensation. Use to develop, operate or support a
+commercial product, paid service, business operation, or commercial model
+training is not Non-Commercial Use, even when the Software is not sold
+separately. The legal form of an organization alone does not make its use
+non-commercial.
+
+2. Non-commercial permission
+
+Subject to these terms, the Licensor grants You a worldwide, non-exclusive,
+royalty-free copyright license to use, reproduce, study, modify and
+redistribute the Software solely for Non-Commercial Use.
+
+You may redistribute original or modified source code and compiled
+versions only if You:
+
+(a) include this license and preserve applicable copyright, attribution
+    and third-party notices;
+(b) clearly identify material modifications and their date;
+(c) distribute the original Software and modifications to it under these
+    same non-commercial terms, without granting broader rights to the
+    Licensor's material; and
+(d) do not imply endorsement by the Licensor.
+
+No permission is granted to remove these restrictions or relicense the
+Licensor's material under terms permitting commercial use. Any commercial
+use requires a separate written agreement with the Licensor.
+
+3. Generated data and external materials
+
+This license does not automatically assign ownership of generated datasets
+to the Licensor or place those datasets under this license solely because
+the Software produced them. However, the use of the Software to generate
+data for commercial purposes is not permitted by Section 2.
+
+You are responsible for the legality of input documents, generated data,
+model use and downstream distribution, including privacy, intellectual
+property and provider terms. This license grants no rights in third-party
+models, datasets, documents, dependencies or trademarks. Separately
+licensed dependencies remain governed by their own licenses.
+
+4. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
+NON-INFRINGEMENT, ACCURACY, SECURITY OR SUITABILITY OF GENERATED DATA.
+YOU ASSUME ALL RISKS ASSOCIATED WITH ITS USE.
+
+5. Limitation of liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR AND
+CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN CONTRACT, TORT OR OTHERWISE, ARISING FROM OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE. NOTHING IN THIS LICENSE EXCLUDES LIABILITY
+THAT CANNOT LAWFULLY BE EXCLUDED.
+
+6. Termination and reserved rights
+
+Your permissions terminate automatically if You violate this license.
+Upon termination You must stop uses requiring permission under this
+license. Reinstatement requires written permission from the Licensor.
+Termination does not affect recipients who remain in compliance.
+
+All rights not expressly granted are reserved. If a provision is held
+unenforceable, the remaining provisions continue to apply to the extent
+permitted by law.

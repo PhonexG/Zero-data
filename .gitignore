@@ -1,25 +1,20 @@
-# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.cache/
+*.egg-info/
 .env
-venv/
-env/
-
-# IDE
-.idea/
-.vscode/
-db.sqlite3
-
-# Generated data
-output/
-*.csv
-
-# Documentation & Logs
-*.md
-
-# Direnv
+.env.*
+!.env.example
 .direnv/
-celerybeat-schedule*
-
-*.nix
-*.lock
+output/
+.zero-data/
+.idea/
+apps/zero_data/.dart_tool/
+apps/zero_data/.flutter-plugins*
+apps/zero_data/build
+apps/zero_data/linux/flutter/ephemeral/
+build/
+dist/

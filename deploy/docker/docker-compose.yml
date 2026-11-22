@@ -1,0 +1,26 @@
+name: zero-data
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ZDG_API_TOKEN: ${ZDG_API_TOKEN:?Set ZDG_API_TOKEN in your environment or .env}
+      ZDG_LLM_BASE_URL: ${ZDG_LLM_BASE_URL:-}
+      ZDG_LLM_MODEL: ${ZDG_LLM_MODEL:-}
+      ZDG_LLM_API_KEY: ${ZDG_LLM_API_KEY:-}
+      ZDG_LLM_TIMEOUT: ${ZDG_LLM_TIMEOUT:-90}
+      ZDG_MAX_ROWS: ${ZDG_MAX_ROWS:-1000000000}
+      ZDG_JOB_WORKERS: ${ZDG_JOB_WORKERS:-1}
+      ZDG_MAX_PENDING_JOBS: ${ZDG_MAX_PENDING_JOBS:-4}
+      ZDG_RETENTION_DAYS: ${ZDG_RETENTION_DAYS:-7}
+      ZDG_CORS_ORIGINS: ${ZDG_CORS_ORIGINS:-}
+    volumes:
+      - zero-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+volumes:
+  zero-data:
