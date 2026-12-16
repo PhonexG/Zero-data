@@ -408,7 +408,18 @@ class ScenarioRuntime:
                     k: rendered[k]
                     for k in ("prompt", "completion", "text", "assistant_prefix_end_char")
                 },
-                **({"rejected": rendered["rejected"]} if "rejected" in rendered else {}),
+                **{
+                    k: rendered[k]
+                    for k in (
+                        "instruction",
+                        "input",
+                        "output",
+                        "conversations",
+                        "chosen",
+                        "rejected",
+                    )
+                    if k in rendered
+                },
                 "target": target,
                 "split": address.split,
                 "request": request,
@@ -661,25 +672,41 @@ class ScenarioRuntime:
 
     def preview(self, rows: int) -> list[dict]:
         # Round-robin categories and splits; include full paths, not a cut-off turn.
-        result = []
+        # Bound candidate scanning so huge family counts preview in <100ms.
+        result: list[dict] = []
         maximum_steps = max(len(p["steps"]) for p in self.runtime.pack["paths"])
-        candidates = []
-        for segment in self.plan.segments:
-            group = self.plan.groups[segment.group]
-            offset = segment.start
-            for path in group.paths:
-                candidates.append((offset, len(path["steps"])))
-                offset += len(path["steps"])
+        target = max(rows, maximum_steps)
+        max_candidates = max(rows * 8, 256)
+        candidates: list[tuple[int, int, int, str, str]] = []
+        max_fams = max((s.families for s in self.plan.segments), default=0)
+        for fam_offset in range(max_fams):
+            added_this_round = False
+            for segment in self.plan.segments:
+                if fam_offset >= segment.families:
+                    continue
+                group = self.plan.groups[segment.group]
+                offset = segment.start + fam_offset * group.rows_per_family
+                for path in group.paths:
+                    length = len(path["steps"])
+                    candidates.append((offset, length, fam_offset, path["id"], segment.split))
+                    offset += length
+                    added_this_round = True
+                    if len(candidates) >= max_candidates:
+                        break
+                if len(candidates) >= max_candidates:
+                    break
+            if not added_this_round or len(candidates) >= max_candidates:
+                break
+            if sum(c[1] for c in candidates) >= target * 2:
+                break
         # Group-major plan segments otherwise show train repeatedly before test.
-        candidates.sort(
-            key=lambda v: (
-                self.plan.address(v[0]).step,
-                self.plan.address(v[0]).path["id"],
-                self.plan.address(v[0]).split,
-            )
-        )
-        for start, length in candidates:
-            if result and len(result) + length > max(rows, maximum_steps):
+        candidates.sort(key=lambda v: (v[2], v[3], v[4]))
+        for start, length, _fam, _pid, _split in candidates:
+            if result and len(result) + length > target:
+                if len(result) >= target:
+                    break
                 continue
             result.extend(self.record(i) for i in range(start, start + length))
+            if len(result) >= target:
+                break
         return result

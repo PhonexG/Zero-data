@@ -1,26 +1,33 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:zero_data/api.dart';
-import 'package:zero_data/editors.dart';
-import 'package:zero_data/dataset_editor.dart';
-import 'package:zero_data/field_editor.dart';
 import 'package:zero_data/catalog.dart';
-import 'package:zero_data/main.dart';
-import 'package:zero_data/procedural_editor.dart';
+import 'package:zero_data/dataset_editor.dart';
 import 'package:zero_data/design.dart';
+import 'package:zero_data/editors.dart';
+import 'package:zero_data/field_editor.dart';
+import 'package:zero_data/main.dart';
+import 'package:zero_data/preview_panel.dart';
+import 'package:zero_data/procedural_editor.dart';
+import 'package:zero_data/template_syntax.dart';
 
 ZeroApi mockApi({
   List<String>? calls,
+  void Function(String path, dynamic body)? onRequest,
   bool connected = true,
   bool llmConfigured = false,
 }) => ZeroApi(
   baseUrl: 'http://127.0.0.1:8000',
   client: MockClient((request) async {
     calls?.add('${request.method} ${request.url.path}');
+    if (onRequest != null && request.body.isNotEmpty) {
+      onRequest(request.url.path, jsonDecode(request.body));
+    }
     if (!connected) return http.Response('{"error":"Offline"}', 503);
     final Object data = switch (request.url.path) {
       '/api/v1/health/' => {
@@ -33,6 +40,23 @@ ZeroApi mockApi({
         llmConfigured
             ? {'configured': true, 'status': 'ready', 'model': 'test-model'}
             : {'configured': false, 'status': 'unconfigured'},
+      '/api/v1/ai/local/status/' => {
+        'running': false,
+        'default_preset': 'bonsai-8b',
+        'active_preset': null,
+        'binary_available': true,
+        'installed_models': ['bonsai-8b'],
+        'presets': {
+          'bonsai-8b': {'label': 'Bonsai-8B', 'quant': 'Q1_0_g128'},
+          'bonsai-4b': {'label': 'Bonsai-4B', 'quant': 'Q1_0_g128'},
+          'qwen-3b': {'label': 'Qwen2.5-Coder-3B', 'quant': 'Q4_K_M'},
+        },
+      },
+      '/api/v1/ai/local/start/' => {
+        'running': true,
+        'active_preset': 'bonsai-8b',
+      },
+      '/api/v1/ai/local/stop/' => {'running': false, 'active_preset': null},
       '/api/v1/tasks/' || '/api/v1/sources/' => <Json>[],
       '/api/v1/schema/validate/' => {
         'config': jsonDecode(request.body),
@@ -44,7 +68,33 @@ ZeroApi mockApi({
             {'id': 1},
             {'id': 2},
           ],
+          'sample': [
+            {
+              'request': 'Check order ORD-123',
+              'target': {'final_answer': 'Order ORD-123 is shipped.'},
+              'bucket': 'general',
+              'outcome': 'final_answer',
+              'family_id': 'f1',
+              'split': 'train',
+              'provenance': {'step': 0, 'steps': 1},
+            },
+          ],
         },
+        'formatted': {'data': 'id\n1\n2\n'},
+        'stats': {
+          'data': {
+            'columns': {
+              'id': {
+                'null_pct': 0.0,
+                'distinct': 2,
+                'min': 1,
+                'median': 1.5,
+                'max': 2,
+              },
+            },
+          },
+        },
+        'effective_seed': 123456,
         'source_ids': <String>[],
       },
       '/api/v1/generate/' => {
@@ -57,6 +107,7 @@ ZeroApi mockApi({
         'package': 'zip',
         'format': 'csv',
         'filename': 'dataset.zip',
+        'effective_seed': 123456,
       },
       _ => throw StateError('Unexpected request: ${request.url.path}'),
     };
@@ -76,12 +127,56 @@ Future<void> render(WidgetTester tester, ZeroApi api, {Size? size}) async {
 }
 
 void main() {
-  test('blank schema has no domain presets or provider credentials', () {
+  test('blank schema defaults to auto-seed (null) with no domain presets', () {
     final config = emptySchema();
+    expect(config['seed'], isNull);
     expect(config['tables'], hasLength(1));
     expect(config['tables'][0]['fields'], hasLength(1));
     expect(config['llm']['source_ids'], isEmpty);
     expect(config['llm'].keys, isNot(contains('api_key')));
+    expect(config['workers'], 0);
+    expect(config['chunk_size'], 100000);
+    expect(config['package'], 'files');
+  });
+
+  test('all 7 structural archetypes & LLM starters build valid configs', () {
+    expect(structuralArchetypes, hasLength(7));
+    final ids = structuralArchetypes.map((a) => a.id).toSet();
+    expect(
+      ids,
+      containsAll([
+        'one_to_many',
+        'many_to_many',
+        'timeseries',
+        'nested_nosql',
+        'sft_qa',
+        'sft_react',
+        'dpo_pref',
+      ]),
+    );
+    for (final arch in structuralArchetypes) {
+      final cfg = arch.build();
+      expect(cfg['tables'], isA<List>());
+      expect((cfg['tables'] as List), isNotEmpty);
+    }
+  });
+
+  test('template_syntax parses, formats and extracts variables cleanly', () {
+    final vars = extractTemplateVars(
+      'Check [order|ticket] {order_id} for {user}',
+    );
+    expect(vars, {'order_id', 'user'});
+
+    final ast = parseTemplateSyntax(
+      'Check [order|ticket] {order_id}',
+      knownSlots: const {'order_id'},
+    );
+    expect(ast, isA<Json>());
+    final formatted = formatTemplateSyntax(ast);
+    expect(formatted, isNotNull);
+    expect(formatted, contains('{order_id}'));
+    expect(formatted, contains('order'));
+    expect(formatted, contains('ticket'));
   });
 
   test('visual renames retain foreign keys, templates and correlations', () {
@@ -129,14 +224,14 @@ void main() {
     expect(config['tables'][0]['correlations'][0]['field1'], 'score');
   });
 
-  testWidgets('workspace supports rules without a configured model', (
+  testWidgets('workspace supports offline mode and multi-turn AI dialog', (
     tester,
   ) async {
-    await render(tester, mockApi());
+    await render(tester, mockApi(), size: const Size(1440, 900));
     expect(find.text('Zero-Data'), findsOneWidget);
     expect(find.byType(SchemaPanel), findsOneWidget);
     expect(find.byType(ProceduralPanel), findsNothing);
-    expect(find.text('AI'), findsNothing);
+    expect(find.byKey(const ValueKey('header-ai')), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
@@ -146,16 +241,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AI'), findsOneWidget);
-    await tester.tap(find.text('AI'));
+    expect(find.byKey(const ValueKey('header-ai')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-ai')));
     await tester.pumpAndSettle();
     expect(find.text('AI Config Assistant'), findsOneWidget);
+    expect(find.textContaining('Build a LoRA SFT/DPO dataset'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('small web layout and document tab do not overflow', (
+  testWidgets('mobile 420x860 and desktop 1440x900 layouts do not overflow', (
     tester,
   ) async {
     await render(tester, mockApi(), size: const Size(420, 860));
@@ -164,31 +260,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SwitchListTile), findsWidgets);
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byIcon(Icons.download_outlined).first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await render(tester, mockApi(), size: const Size(1440, 900));
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('preview uses the current schema and renders rows', (
+  testWidgets('split-pane preview renders on wide desktop and pins seed', (
     tester,
   ) async {
     final calls = <String>[];
-    await render(tester, mockApi(calls: calls), size: const Size(1280, 960));
-    final preview = find.widgetWithIcon(
-      OutlinedButton,
-      Icons.visibility_outlined,
-    );
-    await tester.ensureVisible(preview);
-    await tester.tap(preview);
+    await render(tester, mockApi(calls: calls), size: const Size(1440, 900));
+    final previewBtn = find.byKey(const ValueKey('header-preview'));
+    await tester.tap(previewBtn);
     await tester.pumpAndSettle();
     expect(calls, contains('POST /api/v1/preview/'));
-    expect(find.byType(DataTable), findsOneWidget);
-    expect(find.text('2'), findsWidgets);
+    expect(find.byType(PreviewPanel), findsOneWidget);
+    expect(find.textContaining('123456'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('generation submits one job and exposes its download', (
     tester,
   ) async {
     final calls = <String>[];
-    await render(tester, mockApi(calls: calls), size: const Size(1280, 960));
-    final generate = find.widgetWithIcon(FilledButton, Icons.play_arrow);
+    await render(tester, mockApi(calls: calls), size: const Size(1440, 900));
+    final generate = find.byKey(const ValueKey('header-generate'));
     await tester.ensureVisible(generate);
     await tester.tap(generate);
     await tester.pumpAndSettle();
@@ -200,22 +299,84 @@ void main() {
     expect(find.widgetWithIcon(FilledButton, Icons.download), findsOneWidget);
   });
 
-  testWidgets('advanced settings remain accessible', (tester) async {
-    await render(tester, mockApi());
-    final schemaMenu = find.byTooltip('Schema menu');
-    await tester.ensureVisible(schemaMenu);
-    await tester.tap(schemaMenu);
+  testWidgets('unified tabbed DatasetSettingsDialog manages auto-seed & tabs', (
+    tester,
+  ) async {
+    await render(tester, mockApi(), size: const Size(1440, 900));
+    final settingsBtn = find.byKey(const ValueKey('execution-settings'));
+    await tester.ensureVisible(settingsBtn);
+    await tester.tap(settingsBtn);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Dataset options'));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DatasetSettingsDialog), findsOneWidget);
+    expect(find.text('Execution'), findsOneWidget);
+    expect(find.text('Splits'), findsOneWidget);
+    expect(find.text('Anomalies'), findsOneWidget);
+    expect(find.text('Correlations'), findsOneWidget);
+    expect(find.text('AI'), findsOneWidget);
+
+    // Pin seed toggle ON -> shows seed input -> toggle OFF -> back to auto-seed.
+    final pinSwitch = find.byKey(const ValueKey('settings-pin-seed'));
+    await tester.ensureVisible(pinSwitch);
+    await tester.tap(pinSwitch);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-seed-input')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('settings-seed-input')),
+      '',
+    );
+    await tester.tap(find.text('Splits'));
+    await tester.pumpAndSettle();
     expect(
       find.text('Enable train / validation / test splits'),
       findsOneWidget,
     );
-    expect(find.byType(AlertDialog), findsOneWidget);
-    final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
-    await tester.tap(find.byWidget(dialog.actions!.last));
+    await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Auto seed'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ctrl+K command palette opens, filters and switches format', (
+    tester,
+  ) async {
+    await render(tester, mockApi(), size: const Size(1440, 900));
+    await tester.tap(find.byKey(const ValueKey('sidebar-ctrl-k')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('palette-search')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('palette-search')),
+      'Parquet',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Format: Parquet'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Also verify Ctrl+K keyboard shortcut opens palette.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('palette-search')), findsOneWidget);
+  });
+
+  testWidgets('duplicate column & row presets work in SchemaPanel', (
+    tester,
+  ) async {
+    await render(tester, mockApi(), size: const Size(1440, 900));
+    final colMenu = find.byTooltip('Column actions').first;
+    await tester.tap(colMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate column'));
+    await tester.pumpAndSettle();
+    expect(find.text('id_copy'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('rows-presets')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('100k'));
+    await tester.pumpAndSettle();
+    expect(find.text('100000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test(
@@ -279,44 +440,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('workers and sharding expand from compact execution summary', (
+  testWidgets('FieldEditor live search finds generators and adds text mask', (
     tester,
   ) async {
     await render(tester, mockApi(), size: const Size(1440, 1000));
-    final panel = find.byType(ExecutionPanel);
-    await tester.ensureVisible(panel);
-    expect(find.text('Run sample'), findsOneWidget);
-    expect(find.text('Parallel workers'), findsNothing);
-    await tester.tap(find.text('Configure'));
-    await tester.pumpAndSettle();
-    expect(find.text('Parallel workers'), findsOneWidget);
-    expect(find.text('Source rows per file'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('guided text mask can be added without JSON', (tester) async {
-    await render(tester, mockApi(), size: const Size(1440, 1000));
-    final presets = find.byTooltip('Quick presets');
-    await tester.ensureVisible(presets);
-    await tester.tap(presets);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Text / pattern'));
+    final addCol = find.byKey(const ValueKey('add-column'));
+    await tester.ensureVisible(addCol);
+    await tester.tap(addCol);
     await tester.pumpAndSettle();
     expect(find.byType(FieldEditor), findsOneWidget);
+
+    // Use live generator search to find 'text'
+    await tester.enterText(
+      find.byKey(const ValueKey('generator-search')),
+      'regex',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick-gen-text')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Column name'),
       'product_code',
     );
-    final selector = find.widgetWithText(
-      DropdownButtonFormField<String>,
-      'What kind of text?',
-    );
-    await tester.ensureVisible(selector);
-    await tester.tap(selector);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Custom pattern / mask').last);
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextFormField, 'Your pattern'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byType(FieldEditor),
@@ -334,10 +479,6 @@ void main() {
       expect(g.description, isNotEmpty);
       expect(g.title, isNotEmpty);
     }
-    final config = emptySchema();
-    expect(config['workers'], 0);
-    expect(config['chunk_size'], 100000);
-    expect(config['package'], 'files');
   });
 
   test('rule pack scaffold has no domain vocabulary or model settings', () {
@@ -395,8 +536,9 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('Use for training records'));
-    await tester.tap(find.text('Use for training records'));
+    await tester.tap(find.byKey(const ValueKey('pack-overflow-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use for training'));
     await tester.pumpAndSettle();
     expect(changed!['format'], 'jsonl');
     expect(changed!['tables'], config['tables']);
@@ -404,7 +546,7 @@ void main() {
   });
 
   testWidgets(
-    'guided rule pack works at narrow width and preserves expert parameters',
+    '3-step guided LoRA RulePackEditor works at narrow width and preserves expert JSON',
     (tester) async {
       tester.view.physicalSize = const Size(420, 860);
       tester.view.devicePixelRatio = 1;
@@ -413,38 +555,67 @@ void main() {
       final pack = blankRulePack('custom');
       pack['provenance'] = {'revision': 'local-user-revision'};
       pack['profile']['output_schema'] = {'type': 'string'};
+      final calls = <String>[];
       await tester.pumpWidget(
         MaterialApp(
           theme: workspaceTheme(),
           home: Scaffold(
-            body: RulePackEditor(pack: pack, api: mockApi(), connected: false),
+            body: RulePackEditor(
+              pack: pack,
+              api: mockApi(calls: calls),
+              connected: true,
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Slots'));
+
+      // Step 1: Select DPO profile
+      final dpoChip = find.byKey(const ValueKey('profile-dpo'));
+      await tester.ensureVisible(dpoChip);
+      await tester.tap(dpoChip);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Add typed slot'));
-      await tester.tap(find.text('Add typed slot'));
+
+      // Step 2: Add variable
+      await tester.tap(find.text('2. Variables'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('guided-add-var')));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Identifier'),
-        'quantity',
+        find.widgetWithText(TextField, 'Variable name (snake_case)'),
+        'order_id',
       );
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
-      expect(find.text('quantity'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      expect(find.text('{order_id}'), findsOneWidget);
+
+      // Step 3: Add flow & test 1 sample
+      await tester.tap(find.text('3. Flows & Test'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('guided-add-flow')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('flow-0-rejected')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('guided-test-sample')));
+      await tester.pumpAndSettle();
+      expect(calls, contains('POST /api/v1/preview/'));
+      expect(find.text('Live sample preview'), findsOneWidget);
+
+      // Switch to Expert JSON and verify lossless preservation
       await tester.tap(find.text('Expert JSON'));
       await tester.pumpAndSettle();
       final field = tester.widget<TextField>(
         find.widgetWithText(TextField, 'Versioned rule pack · JSON'),
       );
       final value = jsonDecode(field.controller!.text) as Json;
-      expect(value['slots']['quantity']['identifier']['length'], 8);
+      expect(value['profile']['kind'], 'dpo');
       expect(value['provenance']['revision'], 'local-user-revision');
       expect(value['profile']['output_schema']['type'], 'string');
+      expect(value['paths'], hasLength(1));
+      expect(
+        (value['paths'][0]['request_facts'] as Map).containsKey('order_id'),
+        isTrue,
+      );
     },
   );
 
@@ -647,4 +818,313 @@ void main() {
     expect(find.text('UUID'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'connection dialog displays Local Lightweight AI (Bonsai-8B) controls',
+    (tester) async {
+      final calls = <String>[];
+      await render(tester, mockApi(calls: calls), size: const Size(1440, 900));
+      await tester.tap(find.text('Backend ready'));
+      await tester.pumpAndSettle();
+      expect(calls, contains('GET /api/v1/ai/local/status/'));
+      expect(find.textContaining('Bonsai-8B'), findsWidgets);
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(calls, contains('POST /api/v1/ai/local/start/'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'OutputPicker toggles quality.strict and custom_template in Scenarios mode',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Json config = structuralArchetypes
+          .firstWhere((a) => a.id == 'sft_qa')
+          .build();
+      final packName = (config['tables'][0]['scenario'] as Map)['pack'];
+      expect(config['format'], 'jsonl');
+      expect(config['rule_packs'][packName]['quality']['strict'], isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => OutputPicker(
+                config: config,
+                onChanged: (next) => setState(() => config = next),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to BSON -> strict becomes false
+      await tester.tap(find.byKey(const ValueKey('format-bson')));
+      await tester.pumpAndSettle();
+      expect(config['format'], 'bson');
+      expect(config['rule_packs'][packName]['quality']['strict'], isFalse);
+
+      // Switch to CSV -> strict stays false
+      await tester.tap(find.byKey(const ValueKey('format-csv')));
+      await tester.pumpAndSettle();
+      expect(config['format'], 'csv');
+      expect(config['rule_packs'][packName]['quality']['strict'], isFalse);
+
+      // Switch to Custom Text via More menu -> strict stays false & custom_template populated
+      await tester.tap(find.byKey(const ValueKey('format-more')));
+      await tester.pumpAndSettle();
+      final customTextItem = find.text('Custom Text');
+      await tester.ensureVisible(customTextItem);
+      await tester.tap(customTextItem);
+      await tester.pumpAndSettle();
+      expect(config['format'], 'custom_text');
+      expect(config['custom_template'], '{id}');
+      expect(config['rule_packs'][packName]['quality']['strict'], isFalse);
+
+      // Switch back to JSONL -> strict restored to true
+      await tester.tap(find.byKey(const ValueKey('format-jsonl')));
+      await tester.pumpAndSettle();
+      expect(config['format'], 'jsonl');
+      expect(config['rule_packs'][packName]['quality']['strict'], isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('open Preview auto-refreshes when switching output format', (
+    tester,
+  ) async {
+    final previewFormats = <String>[];
+    await render(
+      tester,
+      mockApi(
+        onRequest: (path, body) {
+          if (path == '/api/v1/preview/' && body is Map) {
+            final cfg = body['config'];
+            if (cfg is Map && cfg['format'] is String) {
+              previewFormats.add(cfg['format'] as String);
+            }
+          }
+        },
+      ),
+      size: const Size(1440, 900),
+    );
+    await tester.tap(find.byKey(const ValueKey('header-preview')));
+    await tester.pumpAndSettle();
+    expect(previewFormats, ['csv']);
+
+    await tester.tap(find.byKey(const ValueKey('format-jsonl')));
+    await tester.pumpAndSettle();
+    expect(previewFormats, ['csv', 'jsonl']);
+
+    await tester.tap(find.byKey(const ValueKey('format-bson')));
+    await tester.pumpAndSettle();
+    expect(previewFormats, ['csv', 'jsonl', 'bson']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Dataset name with spaces and hyphens is sanitized on Preview and Generate',
+    (tester) async {
+      final seenNames = <String, String>{};
+      await render(
+        tester,
+        mockApi(
+          onRequest: (path, body) {
+            if (path == '/api/v1/preview/' && body is Map) {
+              final cfg = body['config'];
+              if (cfg is Map && cfg['project_name'] is String) {
+                seenNames['preview'] = cfg['project_name'] as String;
+              }
+            } else if (path == '/api/v1/generate/' && body is Map) {
+              if (body['project_name'] is String) {
+                seenNames['generate'] = body['project_name'] as String;
+              }
+            }
+          },
+        ),
+        size: const Size(1440, 900),
+      );
+
+      final nameField = find.widgetWithText(TextFormField, 'Dataset name');
+      await tester.enterText(nameField, 'my-dataset 2026');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('header-preview')));
+      await tester.pumpAndSettle();
+      expect(seenNames['preview'], 'my_dataset_2026');
+
+      await tester.tap(find.byKey(const ValueKey('header-generate')));
+      await tester.pumpAndSettle();
+      expect(seenNames['generate'], 'my_dataset_2026');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ExecutionPanel displays 1 file for 100-row scenario tables instead of 48 files',
+    (tester) async {
+      final config = structuralArchetypes
+          .firstWhere((a) => a.id == 'sft_qa')
+          .build();
+      config['rows_per_file'] = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(),
+          home: Scaffold(
+            body: ExecutionPanel(
+              config: config,
+              health: const {'cpu_capacity': 12, 'recommended_workers': 12},
+              onChanged: (_) {},
+              scenarioPlans: const {
+                'sft_qa': {'rows': 100},
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 file'), findsOneWidget);
+      expect(find.textContaining('48 files'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'FieldEditor allows text (sentence) and name with empty words/first_names',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Json? createdText;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      createdText = await editField(
+                        context,
+                        existingNames: const {},
+                        earlierFields: const [],
+                        tables: const [],
+                        initialGenerator: 'text',
+                      );
+                    },
+                    child: const Text('Open text'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open text'));
+      await tester.pumpAndSettle();
+
+      // Switch semantic_type to sentence
+      final kindDropdown = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        'What kind of text?',
+      );
+      await tester.ensureVisible(kindDropdown);
+      await tester.tap(kindDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sentences').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('optional — leave blank for automatic phonotactic'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Column name'),
+        'summary',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FieldEditor),
+          matching: find.widgetWithText(FilledButton, 'Add column'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(createdText, isNotNull);
+      expect(createdText!['name'], 'summary');
+      expect(createdText!['params']['semantic_type'], 'sentence');
+      expect(createdText!['params']['words'], isNull);
+
+      // Now test name generator with empty first_names / last_names
+      Json? createdName;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  createdName = await editField(
+                    context,
+                    existingNames: const {},
+                    earlierFields: const [],
+                    tables: const [],
+                    initialGenerator: 'name',
+                  );
+                },
+                child: const Text('Open name'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open name'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('optional — leave blank for automatic phonotactic'),
+        findsNWidgets(2),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Column name'),
+        'full_name',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FieldEditor),
+          matching: find.widgetWithText(FilledButton, 'Add column'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(createdName, isNotNull);
+      expect(createdName!['name'], 'full_name');
+      expect(createdName!['generator'], 'name');
+      expect(createdName!['params']['first_names'], isNull);
+      expect(createdName!['params']['last_names'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'workspaceTheme uses panel canvasColor and renders cleanly at 420x860, 1024x768, 1440x900',
+    (tester) async {
+      expect(workspaceTheme().canvasColor, panel);
+      for (final size in const [
+        Size(420, 860),
+        Size(1024, 768),
+        Size(1440, 900),
+      ]) {
+        await render(tester, mockApi(), size: size);
+        expect(tester.takeException(), isNull, reason: 'Overflow at $size');
+      }
+    },
+  );
 }

@@ -204,16 +204,29 @@ def test_renderer_profiles_and_memory_array_format(kind):
     }
     rows = DataGenerator(cfg).preview(4)["t"]
     assert rows
+    # Empty memory must not pollute system prompt with "\nMemory: []".
+    assert "Memory: []" not in rows[0]["messages"][0]["content"]
     if kind == "pretraining":
         assert rows[0]["prompt"] == "" and rows[0]["assistant_prefix_end_char"] == 0
     elif kind == "alpaca":
         obj = json.loads(rows[0]["prompt"])
-        assert "Memory: []" in obj["instruction"]
+        assert "Memory: []" not in obj["instruction"]
+        assert rows[0]["instruction"] == "System"
+        assert rows[0]["input"] == rows[0]["request"]
+        assert rows[0]["output"] == rows[0]["completion"]
     elif kind == "sharegpt":
         obj = json.loads(rows[0]["prompt"])
         assert obj["conversations"][0]["from"] == "system"
+        assert obj["conversations"][-1]["from"] == "gpt"
+        assert rows[0]["conversations"] == obj["conversations"]
     elif kind == "dpo":
+        assert rows[0]["chosen"] == rows[0]["completion"]
         assert rows[0]["rejected"] == "Bad rejected answer"
+
+    # Non-empty memory IS appended cleanly to the system prompt.
+    pack["paths"][0]["memory"] = {"topic": {"slot": "topic"}}
+    rows_mem = DataGenerator(cfg).preview(2)["t"]
+    assert "\nMemory: [" in rows_mem[0]["messages"][0]["content"]
 
 
 def test_audit_gates_thought_diversity_shortcut_and_not_found(tmp_path):

@@ -388,22 +388,114 @@ class _AnomaliesEditorState extends State<AnomaliesEditor> {
     super.dispose();
   }
 
+  static const _nullOps = {
+    'eq': 'eq (=)',
+    'ne': 'ne (≠)',
+    'lt': 'lt (<)',
+    'le': 'le (≤)',
+    'gt': 'gt (>)',
+    'ge': 'ge (≥)',
+    'in': 'in (list)',
+  };
+
+  static dynamic _parseScalar(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed == 'true') return true;
+    if (trimmed == 'false') return false;
+    final n = num.tryParse(trimmed);
+    if (n != null && n.isFinite) return n;
+    return trimmed;
+  }
+
+  static List<dynamic> _parseList(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return <dynamic>[];
+    if (trimmed.startsWith('[')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List) return decoded;
+      } on FormatException {
+        // Fall back to comma-separated tokens.
+      }
+    }
+    return trimmed
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .map(_parseScalar)
+        .toList();
+  }
+
+  static String _formatCondValue(dynamic value) {
+    if (value == null) return '';
+    if (value is List) return value.map((e) => '$e').join(', ');
+    return '$value';
+  }
+
+  void _sync() {
+    _json.text = prettyJson.convert(_data);
+    widget.onChanged(cloneJson(_data));
+  }
+
   void _update(String key, dynamic val) {
     if (val == null || val == '' || (val is num && val == 0)) {
       _data.remove(key);
     } else {
       _data[key] = val;
     }
-    _json.text = prettyJson.convert(_data);
-    widget.onChanged(cloneJson(_data));
+    _sync();
+  }
+
+  void _updateNullCond(void Function(Json cond) edit) {
+    final existing = _data['null_condition'];
+    final cond = existing is Json
+        ? cloneJson(existing)
+        : <String, dynamic>{
+            'field': r'$self',
+            'op': 'eq',
+            'value': '',
+            'probability': 0.5,
+          };
+    edit(cond);
+    // Keep exact contract keys: field, op, value, probability.
+    _data['null_condition'] = <String, dynamic>{
+      'field': cond['field'] ?? r'$self',
+      'op': _nullOps.containsKey(cond['op']) ? cond['op'] : 'eq',
+      'value': cond['op'] == 'in'
+          ? (cond['value'] is List
+                ? cond['value']
+                : _parseList('${cond['value'] ?? ''}'))
+          : (cond['value'] is List
+                ? ((cond['value'] as List).isEmpty
+                      ? ''
+                      : (cond['value'] as List).first)
+                : (cond['value'] ?? '')),
+      'probability': ((cond['probability'] as num?)?.toDouble() ?? 0.5).clamp(
+        0.0,
+        1.0,
+      ),
+    };
+    _sync();
   }
 
   @override
   Widget build(BuildContext context) {
     final nullProb = (_data['null_probability'] as num?)?.toDouble() ?? 0.0;
     final outProb = (_data['outlier_probability'] as num?)?.toDouble() ?? 0.0;
-    final outMult = (_data['outlier_multiplier'] as num?)?.toDouble() ?? 3.0;
-    final nullCond = _data['null_condition'];
+    final outFactor = (_data['outlier_factor'] as num?)?.toDouble() ?? 3.0;
+    final nullCond = _data['null_condition'] is Json
+        ? _data['null_condition'] as Json
+        : null;
+    final condFieldOptions = [r'$self', ...widget.availableFields];
+    final selectedCondField =
+        nullCond != null && condFieldOptions.contains(nullCond['field'])
+        ? nullCond['field'] as String
+        : '';
+    final selectedCondOp =
+        nullCond != null && _nullOps.containsKey(nullCond['op'])
+        ? nullCond['op'] as String
+        : 'eq';
+    final condProb = (nullCond?['probability'] as num?)?.toDouble() ?? 0.5;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -513,26 +605,26 @@ class _AnomaliesEditorState extends State<AnomaliesEditor> {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: TextFormField(
-                initialValue: '$outMult',
+                key: ValueKey('outlier-factor-$outFactor'),
+                initialValue: '$outFactor',
                 decoration: InputDecoration(
-                  labelText: tr('Outlier multiplier', 'Множник викидів'),
+                  labelText: tr('Outlier factor', 'Коефіцієнт викидів'),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 onChanged: (v) {
                   final parsed = num.tryParse(v);
-                  if (parsed != null) _update('outlier_multiplier', parsed);
+                  if (parsed != null && parsed > 0) {
+                    _update('outlier_factor', parsed);
+                  }
                 },
               ),
             ),
-          if (widget.availableFields.isNotEmpty)
+          if (widget.availableFields.isNotEmpty) ...[
             DropdownButtonFormField<String>(
-              initialValue:
-                  nullCond is Json &&
-                      widget.availableFields.contains(nullCond['field'])
-                  ? nullCond['field'] as String
-                  : null,
+              key: ValueKey('null-cond-field-$selectedCondField'),
+              initialValue: selectedCondField,
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: tr(
@@ -545,6 +637,15 @@ class _AnomaliesEditorState extends State<AnomaliesEditor> {
                   value: '',
                   child: Text(tr('None (MCAR)', 'Немає (MCAR)')),
                 ),
+                DropdownMenuItem<String>(
+                  value: r'$self',
+                  child: Text(
+                    tr(
+                      r'Current column ($self · MNAR)',
+                      r'Поточна колонка ($self · MNAR)',
+                    ),
+                  ),
+                ),
                 for (final f in widget.availableFields)
                   DropdownMenuItem(value: f, child: Text(f)),
               ],
@@ -552,14 +653,98 @@ class _AnomaliesEditorState extends State<AnomaliesEditor> {
                 setState(() {
                   if (v == null || v.isEmpty) {
                     _data.remove('null_condition');
+                    _sync();
                   } else {
-                    _data['null_condition'] = {'field': v, 'op': 'is_null'};
+                    _updateNullCond((cond) => cond['field'] = v);
                   }
-                  _json.text = prettyJson.convert(_data);
-                  widget.onChanged(cloneJson(_data));
                 });
               },
             ),
+            if (nullCond != null && selectedCondField.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('null-cond-op-$selectedCondOp'),
+                      initialValue: selectedCondOp,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: tr('Operator', 'Оператор'),
+                      ),
+                      items: _nullOps.entries
+                          .map(
+                            (e) => DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() => _updateNullCond((c) => c['op'] = v));
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey(
+                        'null-cond-val-$selectedCondField-$selectedCondOp',
+                      ),
+                      initialValue: _formatCondValue(nullCond['value']),
+                      decoration: InputDecoration(
+                        labelText: selectedCondOp == 'in'
+                            ? tr(
+                                'Values (comma-separated)',
+                                'Значення (через кому)',
+                              )
+                            : tr('Comparison value', 'Значення порівняння'),
+                        hintText: selectedCondOp == 'in'
+                            ? 'a, b, c'
+                            : '0 or label',
+                      ),
+                      onChanged: (text) {
+                        _updateNullCond(
+                          (c) => c['value'] = selectedCondOp == 'in'
+                              ? _parseList(text)
+                              : _parseScalar(text),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${tr('Conditional null probability', 'Умовна ймовірність null')}: ${(condProb * 100).toStringAsFixed(0)}%',
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Slider(
+                      value: condProb.clamp(0.0, 1.0),
+                      min: 0.0,
+                      max: 1.0,
+                      divisions: 100,
+                      onChanged: (v) => setState(
+                        () => _updateNullCond(
+                          (c) => c['probability'] = double.parse(
+                            v.toStringAsFixed(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ],
       ],
     );

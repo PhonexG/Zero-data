@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 860" width="1360" height="860" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <!-- Small Artifact Icon -->
+    <g id="artifact-icon">
+      <path d="M 0 0 L 12 0 L 16 4 L 16 20 L 0 20 z" fill="#FFFFFF" stroke="#475569" stroke-width="1.2"/>
+      <path d="M 12 0 L 12 4 L 16 4" fill="none" stroke="#475569" stroke-width="1.2"/>
+    </g>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1360" height="860" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — Deployment Diagram</text>
+  <text x="40" y="62" font-size="13" fill="#475569">UML 2.5 · «device» &amp; «executionEnvironment» 3D Nodes, Nested «artifact» Containment, Desktop / Docker Web / Nix</text>
+
+  <!-- ==================== 1. LINUX DESKTOP WORKSTATION (./zero-data desktop) ==================== -->
+  <g id="node-desktop" filter="url(#shadow)">
+    <!-- 3D Cube Top & Right faces -->
+    <polygon points="40,108 56,94 616,94 600,108" fill="#E2E8F0" stroke="#64748B" stroke-width="1.5"/>
+    <polygon points="600,108 616,94 616,526 600,540" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/>
+    <!-- Front face -->
+    <rect x="40" y="108" width="560" height="432" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+    <text x="320" y="130" text-anchor="middle" font-size="11.5" fill="#475569">«device»</text>
+    <text x="320" y="148" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Linux Workstation (./zero-data desktop)</text>
+
+    <!-- Nested Execution Environment: Flutter Desktop -->
+    <polygon points="64,174 74,164 580,164 570,174" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.3"/>
+    <polygon points="570,174 580,164 580,264 570,274" fill="#BFDBFE" stroke="#2563EB" stroke-width="1.3"/>
+    <rect x="64" y="174" width="506" height="100" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+    <text x="317" y="194" text-anchor="middle" font-size="11" fill="#1E40AF">«executionEnvironment»</text>
+    <text x="317" y="210" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">Flutter Linux GTK/Skia Runtime</text>
+    <rect x="94" y="222" width="446" height="38" rx="3" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="106" y="231"/>
+    <text x="132" y="238" font-size="11" fill="#475569">«artifact»</text>
+    <text x="132" y="253" font-size="12" font-weight="600" fill="#0F172A">zero_data (my_application.cc spawns sidecar)</text>
+
+    <!-- Nested Execution Environment: Python Sidecar -->
+    <polygon points="64,324 74,314 580,314 570,324" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.3"/>
+    <polygon points="570,324 580,314 580,434 570,444" fill="#99F6E4" stroke="#0D9488" stroke-width="1.3"/>
+    <rect x="64" y="324" width="506" height="120" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.4"/>
+    <text x="317" y="344" text-anchor="middle" font-size="11" fill="#0F766E">«executionEnvironment»</text>
+    <text x="317" y="360" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">Python &gt;=3.11 Loopback Sidecar (127.0.0.1:ephemeral)</text>
+    <rect x="94" y="374" width="446" height="54" rx="3" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="106" y="391"/>
+    <text x="132" y="392" font-size="11" fill="#0F766E">«artifact»</text>
+    <text x="132" y="408" font-size="12" font-weight="600" fill="#0F172A">zero_data.server (FastAPI + JobManager + DataGenerator)</text>
+    <text x="132" y="422" font-size="10.5" fill="#475569">spawn ProcessPoolExecutor (NumPy / SciPy / Polars)</text>
+
+    <!-- Local Filesystem Artifact -->
+    <rect x="64" y="464" width="506" height="56" rx="3" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.3"/>
+    <use href="#artifact-icon" x="80" y="482"/>
+    <text x="108" y="484" font-size="11" fill="#475569">«artifact»</text>
+    <text x="108" y="502" font-size="12" font-weight="600" fill="#0F172A">.zero-data/ (jobs/{id}/status.json, data/, export.zip, sources/)</text>
+  </g>
+
+  <!-- Desktop internal communication paths -->
+  <line x1="317" y1="274" x2="317" y2="314" stroke="#2563EB" stroke-width="1.8"/>
+  <rect x="210" y="284" width="214" height="18" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="317" y="297" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E3A8A">HTTP/SSE (127.0.0.1 + ZDG_API_TOKEN)</text>
+
+  <line x1="317" y1="444" x2="317" y2="464" stroke="#475569" stroke-width="1.5"/>
+
+  <!-- ==================== 2. CLIENT BROWSER (Web Mode) ==================== -->
+  <g id="node-browser" filter="url(#shadow)">
+    <polygon points="700,108 716,94 1316,94 1300,108" fill="#E2E8F0" stroke="#64748B" stroke-width="1.5"/>
+    <polygon points="1300,108 1316,94 1316,246 1300,260" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/>
+    <rect x="700" y="108" width="600" height="152" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+    <text x="1000" y="130" text-anchor="middle" font-size="11.5" fill="#475569">«device»</text>
+    <text x="1000" y="148" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Client Workstation (Web Browser)</text>
+
+    <rect x="724" y="164" width="552" height="78" rx="3" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+    <text x="1000" y="182" text-anchor="middle" font-size="11" fill="#1E40AF">«executionEnvironment» HTML5 / JS / Wasm Browser</text>
+    <rect x="748" y="192" width="504" height="38" rx="3" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="760" y="201"/>
+    <text x="786" y="208" font-size="11" fill="#475569">«artifact»</text>
+    <text x="786" y="223" font-size="12" font-weight="600" fill="#0F172A">Flutter Web SPA (#/builder, #/documents, #/exports)</text>
+  </g>
+
+  <!-- ==================== 3. DOCKER / WEB SERVER HOST ==================== -->
+  <g id="node-docker-host" filter="url(#shadow)">
+    <polygon points="700,328 716,314 1316,314 1300,328" fill="#E2E8F0" stroke="#64748B" stroke-width="1.5"/>
+    <polygon points="1300,328 1316,314 1316,596 1300,610" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/>
+    <rect x="700" y="328" width="600" height="282" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+    <text x="1000" y="350" text-anchor="middle" font-size="11.5" fill="#475569">«device»</text>
+    <text x="1000" y="368" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Server / Docker Host (deploy/docker/docker-compose.yml)</text>
+
+    <!-- Docker Container Execution Environment -->
+    <polygon points="724,394 734,384 1286,384 1276,394" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.3"/>
+    <polygon points="1276,394 1286,384 1286,580 1276,590" fill="#BFDBFE" stroke="#2563EB" stroke-width="1.3"/>
+    <rect x="724" y="394" width="552" height="196" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+    <text x="1000" y="414" text-anchor="middle" font-size="11" fill="#1E40AF">«executionEnvironment»</text>
+    <text x="1000" y="430" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">Docker Container (python:3.12-slim, non-root UID 10001, :8000)</text>
+
+    <rect x="748" y="446" width="504" height="40" rx="3" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="760" y="456"/>
+    <text x="786" y="464" font-size="10.5" fill="#475569">«artifact»</text>
+    <text x="786" y="479" font-size="11.5" font-weight="600" fill="#0F172A">FastAPI + Uvicorn (zero_data.server:create_app)</text>
+
+    <rect x="748" y="494" width="504" height="38" rx="3" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="760" y="503"/>
+    <text x="786" y="511" font-size="10.5" fill="#475569">«artifact»</text>
+    <text x="786" y="526" font-size="11.5" font-weight="600" fill="#0F172A">Static Flutter Web Bundle (ZDG_WEB_DIR)</text>
+
+    <rect x="748" y="540" width="504" height="38" rx="3" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="760" y="549"/>
+    <text x="786" y="557" font-size="10.5" fill="#475569">«artifact»</text>
+    <text x="786" y="572" font-size="11.5" font-weight="600" fill="#0F172A">/data Volume (jobs/, sources/, ZDG_API_TOKEN)</text>
+  </g>
+
+  <!-- Browser <-> Docker Host Communication Path -->
+  <line x1="1000" y1="260" x2="1000" y2="314" stroke="#2563EB" stroke-width="1.8"/>
+  <rect x="890" y="276" width="220" height="20" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="1000" y="290" text-anchor="middle" font-size="11" font-weight="600" fill="#1E3A8A">HTTPS / REST + SSE (:8000)</text>
+
+  <!-- ==================== 4. OPTIONAL LLM INFERENCE HOST ==================== -->
+  <g id="node-llm" filter="url(#shadow)">
+    <polygon points="700,680 716,666 1316,666 1300,680" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+    <polygon points="1300,680 1316,666 1316,806 1300,820" fill="#FDE68A" stroke="#D97706" stroke-width="1.5"/>
+    <rect x="700" y="680" width="600" height="140" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6"/>
+    <text x="1000" y="702" text-anchor="middle" font-size="11.5" fill="#B45309">«device»</text>
+    <text x="1000" y="720" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">External LLM Inference Host (Optional)</text>
+    <rect x="724" y="736" width="552" height="66" rx="3" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.3"/>
+    <text x="1000" y="756" text-anchor="middle" font-size="11" fill="#B45309">«executionEnvironment» OpenAI-compatible API</text>
+    <text x="1000" y="776" text-anchor="middle" font-size="12" font-weight="600" fill="#0F172A">/v1/models · /v1/chat/completions</text>
+    <text x="1000" y="793" text-anchor="middle" font-size="10.5" fill="#475569">Configured via ZDG_LLM_BASE_URL, ZDG_LLM_MODEL, ZDG_LLM_API_KEY</text>
+  </g>
+
+  <!-- ==================== 5. NIX FLAKE & CI BUILD ENVIRONMENT ==================== -->
+  <g id="node-nix" filter="url(#shadow)">
+    <polygon points="40,600 56,586 616,586 600,600" fill="#E2E8F0" stroke="#64748B" stroke-width="1.5"/>
+    <polygon points="600,600 616,586 616,806 600,820" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/>
+    <rect x="40" y="600" width="560" height="220" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+    <text x="320" y="622" text-anchor="middle" font-size="11.5" fill="#475569">«executionEnvironment»</text>
+    <text x="320" y="640" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Build &amp; Packaging (Nix Flake + GitHub Actions CI)</text>
+
+    <rect x="64" y="658" width="246" height="66" rx="3" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="74" y="672"/>
+    <text x="100" y="676" font-size="10.5" fill="#475569">«artifact»</text>
+    <text x="100" y="692" font-size="11.5" font-weight="600" fill="#0F172A">flake.nix</text>
+    <text x="100" y="708" font-size="10" fill="#475569">apps.{desktop,web}, devShells</text>
+
+    <rect x="330" y="658" width="246" height="66" rx="3" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="340" y="672"/>
+    <text x="366" y="676" font-size="10.5" fill="#475569">«artifact»</text>
+    <text x="366" y="692" font-size="11.5" font-weight="600" fill="#0F172A">scripts/workspace.py</text>
+    <text x="366" y="708" font-size="10" fill="#475569">check, web, linux, package_linux.sh</text>
+
+    <rect x="64" y="738" width="512" height="62" rx="3" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1.2"/>
+    <use href="#artifact-icon" x="74" y="752"/>
+    <text x="100" y="756" font-size="10.5" fill="#0F766E">«artifact»</text>
+    <text x="100" y="772" font-size="11.5" font-weight="600" fill="#0F172A">.github/workflows/ci.yml</text>
+    <text x="100" y="788" font-size="10" fill="#475569">Jobs: backend (Py 3.11–3.13 ruff+pytest), flutter (analyze+test+web+linux), container</text>
+  </g>
+
+  <!-- Communication Paths to LLM Host -->
+  <path d="M 600 400 L 658 400 L 658 750 L 700 750" fill="none" stroke="#D97706" stroke-width="1.6"/>
+  <line x1="1000" y1="610" x2="1000" y2="666" stroke="#D97706" stroke-width="1.6"/>
+  <rect x="896" y="628" width="208" height="20" rx="4" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1"/>
+  <text x="1000" y="642" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B45309">HTTPS + Bearer ZDG_LLM_API_KEY</text>
+</svg>

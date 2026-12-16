@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 920" width="1440" height="920" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <!-- BPMN Sequence Flow: filled triangle -->
+    <marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#334155"/>
+    </marker>
+    <!-- BPMN Message Flow: open triangle end, circle start -->
+    <marker id="msg-end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.3"/>
+    </marker>
+    <marker id="msg-start" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <circle cx="5" cy="5" r="3.5" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.3"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1440" height="920" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — BPMN 2.0 Collaboration Diagram</text>
+  <text x="40" y="62" font-size="13" fill="#475569">BPMN 2.0 · User Pool &amp; Zero-Data Platform Pool (Flutter UI, FastAPI/JobManager, ConfigAssistant, Engine/Exporters)</text>
+
+  <!-- ==================== POOL 1: USER ==================== -->
+  <rect x="40" y="88" width="1360" height="130" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="40" y="88" width="44" height="130" fill="#EFF6FF" stroke="#64748B" stroke-width="1.6"/>
+  <text x="67" y="153" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3A8A" transform="rotate(-90 67 153)">User</text>
+
+  <!-- User Start Event -->
+  <circle cx="130" cy="153" r="15" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+
+  <!-- User Task 1 -->
+  <rect x="190" y="125" width="210" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="295" y="149" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Define Schema</text>
+  <text x="295" y="166" text-anchor="middle" font-size="10.5" fill="#475569">(Tables / Scenarios / AI Prompt)</text>
+
+  <!-- User Task 2 -->
+  <rect x="460" y="125" width="180" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="550" y="149" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Start Generation</text>
+  <text x="550" y="166" text-anchor="middle" font-size="10.5" fill="#475569">&amp; Monitor Progress</text>
+
+  <!-- Intermediate Message Catch: Done -->
+  <g transform="translate(970, 153)">
+    <circle cx="0" cy="0" r="16" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <circle cx="0" cy="0" r="12" fill="none" stroke="#2563EB" stroke-width="1.2"/>
+    <rect x="-7" y="-5" width="14" height="10" fill="none" stroke="#2563EB" stroke-width="1.2"/>
+    <polyline points="-7,-5 0,1 7,-5" fill="none" stroke="#2563EB" stroke-width="1.2"/>
+  </g>
+  <text x="970" y="186" text-anchor="middle" font-size="10.5" fill="#334155">SSE: SUCCESS</text>
+
+  <!-- User Task 3 -->
+  <rect x="1060" y="125" width="210" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="1165" y="149" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Download Dataset</text>
+  <text x="1165" y="166" text-anchor="middle" font-size="10.5" fill="#475569">(13 formats / ZIP64)</text>
+
+  <!-- User End Event -->
+  <circle cx="1340" cy="153" r="15" fill="#FEF2F2" stroke="#0F172A" stroke-width="3.5"/>
+
+  <!-- User Sequence Flows -->
+  <g stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#seq-arrow)">
+    <line x1="145" y1="153" x2="190" y2="153"/>
+    <line x1="400" y1="153" x2="460" y2="153"/>
+    <line x1="640" y1="153" x2="954" y2="153"/>
+    <line x1="986" y1="153" x2="1060" y2="153"/>
+    <line x1="1270" y1="153" x2="1325" y2="153"/>
+  </g>
+
+  <!-- ==================== POOL 2: ZERO-DATA PLATFORM ==================== -->
+  <rect x="40" y="260" width="1360" height="624" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6" filter="url(#shadow)"/>
+  <rect x="40" y="260" width="44" height="624" fill="#EFF6FF" stroke="#64748B" stroke-width="1.6"/>
+  <text x="67" y="572" text-anchor="middle" font-size="14" font-weight="700" fill="#1E3A8A" transform="rotate(-90 67 572)">Zero-Data Platform (v2.0.0)</text>
+
+  <!-- Lane 1: Flutter UI (y=260..400, h=140) -->
+  <rect x="84" y="260" width="1316" height="140" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="84" y="260" width="38" height="140" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.3"/>
+  <text x="108" y="330" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155" transform="rotate(-90 108 330)">Flutter UI</text>
+
+  <!-- Lane 2: FastAPI & JobManager (y=400..550, h=150) -->
+  <rect x="84" y="400" width="1316" height="150" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="84" y="400" width="38" height="150" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.3"/>
+  <text x="108" y="475" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155" transform="rotate(-90 108 475)">FastAPI / Jobs</text>
+
+  <!-- Lane 3: ConfigAssistant (y=550..690, h=140) -->
+  <rect x="84" y="550" width="1316" height="140" fill="#FFFBEB" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="84" y="550" width="38" height="140" fill="#FEF3C7" stroke="#CBD5E1" stroke-width="1.3"/>
+  <text x="108" y="620" text-anchor="middle" font-size="11.5" font-weight="700" fill="#B45309" transform="rotate(-90 108 620)">ConfigAssistant</text>
+
+  <!-- Lane 4: Engine & Exporters (y=690..884, h=194) -->
+  <rect x="84" y="690" width="1316" height="194" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="84" y="690" width="38" height="194" fill="#F0FDFA" stroke="#CBD5E1" stroke-width="1.3"/>
+  <text x="108" y="787" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F766E" transform="rotate(-90 108 787)">Engine &amp; Exporters</text>
+
+  <!-- ==================== LANE 1 ELEMENTS (Flutter UI) ==================== -->
+  <circle cx="170" cy="330" r="15" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+  <rect x="220" y="302" width="170" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+  <text x="305" y="326" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Editor (Tables/DSL)</text>
+  <text x="305" y="342" text-anchor="middle" font-size="10" fill="#475569">Sticky bar + progressive UI</text>
+
+  <!-- Exclusive Gateway: AI? -->
+  <polygon points="445,306 469,330 445,354 421,330" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
+  <text x="445" y="335" text-anchor="middle" font-size="15" font-weight="700" fill="#D97706">×</text>
+  <text x="445" y="296" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B45309">AI?</text>
+
+  <rect x="520" y="302" width="170" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+  <text x="605" y="326" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Submit Config</text>
+  <text x="605" y="342" text-anchor="middle" font-size="10" fill="#475569">ZeroApi POST /generate/</text>
+
+  <rect x="890" y="302" width="160" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+  <text x="970" y="326" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Display SSE</text>
+  <text x="970" y="342" text-anchor="middle" font-size="10" fill="#475569">Progress + job status</text>
+
+  <rect x="1100" y="302" width="180" height="56" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+  <text x="1190" y="326" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Save Stream</text>
+  <text x="1190" y="342" text-anchor="middle" font-size="10" fill="#475569">save_io / save_web</text>
+
+  <!-- ==================== LANE 2 ELEMENTS (FastAPI & JobManager) ==================== -->
+  <rect x="510" y="446" width="190" height="56" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="605" y="470" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Validate Schema</text>
+  <text x="605" y="486" text-anchor="middle" font-size="10" fill="#475569">normalize_config()</text>
+
+  <!-- Exclusive Gateway: Valid? -->
+  <polygon points="755,450 779,474 755,498 731,474" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="755" y="479" text-anchor="middle" font-size="15" font-weight="700" fill="#2563EB">×</text>
+
+  <!-- Error End Event -->
+  <circle cx="755" cy="528" r="12" fill="#FEF2F2" stroke="#DC2626" stroke-width="3"/>
+  <text x="795" y="532" font-size="10" font-weight="600" fill="#DC2626">422 Error</text>
+
+  <rect x="860" y="446" width="210" height="56" rx="8" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5"/>
+  <text x="965" y="470" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">JobManager.submit()</text>
+  <text x="965" y="486" text-anchor="middle" font-size="10" fill="#0F766E">202 Accepted + SSE /events/</text>
+
+  <rect x="1110" y="446" width="180" height="56" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="1200" y="470" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Issue Ticket / ZIP</text>
+  <text x="1200" y="486" text-anchor="middle" font-size="10" fill="#475569">/download-ticket/{id}/</text>
+
+  <!-- ==================== LANE 3 ELEMENTS (ConfigAssistant) ==================== -->
+  <rect x="330" y="592" width="190" height="56" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+  <text x="425" y="616" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">BM25 RAG Search</text>
+  <text x="425" y="632" text-anchor="middle" font-size="10" fill="#B45309">DocumentStore.search()</text>
+
+  <rect x="570" y="592" width="220" height="56" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+  <text x="680" y="616" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">LLM Generation + Validation</text>
+  <text x="680" y="632" text-anchor="middle" font-size="10" fill="#B45309">OpenAI API + normalize_config</text>
+
+  <!-- ==================== LANE 4 ELEMENTS (Engine & Exporters) ==================== -->
+  <rect x="520" y="754" width="180" height="58" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="610" y="778" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Execution Plan &amp; Table DAG</text>
+  <text x="610" y="794" text-anchor="middle" font-size="10" fill="#475569">execution_plan + CPUGovernor</text>
+
+  <rect x="740" y="754" width="210" height="58" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="845" y="778" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Generate &amp; Export</text>
+  <text x="845" y="794" text-anchor="middle" font-size="10" fill="#475569">spawn shards · 13 formats</text>
+
+  <!-- Gateway: Scenarios? -->
+  <polygon points="1005,759 1029,783 1005,807 981,783" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8"/>
+  <text x="1005" y="788" text-anchor="middle" font-size="15" font-weight="700" fill="#0D9488">×</text>
+
+  <rect x="1075" y="710" width="190" height="52" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5"/>
+  <text x="1170" y="732" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">SQLite Audit</text>
+  <text x="1170" y="748" text-anchor="middle" font-size="10" fill="#0F766E">audit_dataset + leakage</text>
+
+  <rect x="1075" y="802" width="190" height="52" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="1170" y="824" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Manifest &amp; Quality Report</text>
+  <text x="1170" y="840" text-anchor="middle" font-size="10" fill="#475569">manifest.json + status=SUCCESS</text>
+
+  <circle cx="1335" cy="828" r="14" fill="#ECFDF5" stroke="#0F172A" stroke-width="3.5"/>
+
+  <!-- ==================== PLATFORM SEQUENCE FLOWS ==================== -->
+  <g stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#seq-arrow)">
+    <!-- Lane 1 -->
+    <line x1="185" y1="330" x2="220" y2="330"/>
+    <line x1="390" y1="330" x2="421" y2="330"/>
+    <line x1="469" y1="330" x2="520" y2="330"/>
+    <!-- AI? -> Yes -> Lane 3 -->
+    <path d="M 445 354 L 445 420 L 425 420 L 425 592"/>
+    <!-- Lane 3 -> Lane 1 back -->
+    <line x1="520" y1="620" x2="570" y2="620"/>
+    <path d="M 680 592 L 680 570 L 490 570 L 490 344 L 520 344"/>
+
+    <!-- Lane 1 -> Lane 2 -->
+    <line x1="605" y1="358" x2="605" y2="446"/>
+    <!-- Lane 2 -->
+    <line x1="700" y1="474" x2="731" y2="474"/>
+    <line x1="755" y1="498" x2="755" y2="516"/>
+    <line x1="779" y1="474" x2="860" y2="474"/>
+
+    <!-- Lane 2 -> Lane 4 -->
+    <path d="M 900 502 L 900 710 L 610 710 L 610 754"/>
+    <!-- Lane 4 -->
+    <line x1="700" y1="783" x2="740" y2="783"/>
+    <line x1="950" y1="783" x2="981" y2="783"/>
+    <!-- Gateway Scenarios? -> Audit -->
+    <path d="M 1005 759 L 1005 736 L 1075 736"/>
+    <!-- Audit -> Manifest -->
+    <line x1="1170" y1="762" x2="1170" y2="802"/>
+    <!-- Gateway Tables -> Manifest -->
+    <path d="M 1005 807 L 1005 828 L 1075 828"/>
+    <!-- Manifest -> End -->
+    <line x1="1265" y1="828" x2="1321" y2="828"/>
+    <!-- Manifest -> Lane 2 Ticket -->
+    <path d="M 1200 802 L 1200 780 L 1300 780 L 1300 474 L 1290 474"/>
+    <!-- Lane 2 JobManager -> Lane 1 SSE -->
+    <line x1="970" y1="446" x2="970" y2="358"/>
+    <!-- Lane 2 Ticket -> Lane 1 Save -->
+    <line x1="1190" y1="446" x2="1190" y2="358"/>
+  </g>
+
+  <!-- ==================== MESSAGE FLOWS (Between Pools) ==================== -->
+  <g stroke="#2563EB" stroke-width="1.4" stroke-dasharray="6,4" fill="none" marker-start="url(#msg-start)" marker-end="url(#msg-end)">
+    <line x1="295" y1="181" x2="295" y2="302"/>
+    <line x1="550" y1="181" x2="550" y2="302"/>
+    <line x1="970" y1="302" x2="970" y2="169"/>
+    <line x1="1165" y1="181" x2="1165" y2="302"/>
+  </g>
+
+  <!-- Gateway Labels -->
+  <text x="488" y="322" font-size="10" font-weight="600" fill="#475569">No</text>
+  <text x="454" y="374" font-size="10" font-weight="600" fill="#B45309">Yes</text>
+  <text x="812" y="466" font-size="10" font-weight="600" fill="#0F766E">Valid</text>
+  <text x="1032" y="728" font-size="10" font-weight="600" fill="#0F766E">DSL</text>
+  <text x="1032" y="820" font-size="10" font-weight="600" fill="#475569">Tables</text>
+</svg>

@@ -7,6 +7,7 @@ import 'api.dart';
 import 'catalog.dart';
 import 'design.dart';
 import 'editors.dart';
+import 'l10n.dart';
 import 'visual_editors.dart';
 
 Future<Json?> editField(
@@ -65,17 +66,80 @@ class _FieldEditorState extends State<FieldEditor> {
     text: widget.field?['description'] ?? '',
   );
   late final _json = TextEditingController(text: prettyJson.convert(_params));
+  final _search = TextEditingController();
+  late final _condJson = TextEditingController(
+    text: _params['condition_on'] is Json
+        ? prettyJson.convert(_params['condition_on'])
+        : '',
+  );
   late Json _anomalies = cloneJson(
     (widget.field?['edge_cases'] as Json?) ?? {},
   );
   late bool _primary = widget.field?['primary_key'] == true;
   late String _category = generatorInfo(_generator).category;
+  String _query = '';
   bool _expert = false;
+  bool _condExpert = false;
+  String? _condError;
+  int _condRevision = 0;
   String? _error;
+
+  static const _quickPickIds = [
+    'sequence',
+    'normal',
+    'text',
+    'choice',
+    'datetime',
+    'foreign_key',
+  ];
+
+  bool get _supportsConditionOn =>
+      (_category == 'Numbers' && _generator != 'timeseries') ||
+      const {'choice', 'boolean', 'datetime'}.contains(_generator);
+
+  static List<String> _conditionOverrideKeys(String generator) =>
+      switch (generator) {
+        'normal' || 'lognormal' => ['mean', 'std_dev', 'min', 'max'],
+        'uniform' => ['min', 'max'],
+        'exponential' => ['scale', 'rate', 'min', 'max'],
+        'poisson' => ['lam', 'min', 'max'],
+        'beta' => ['alpha', 'beta', 'loc', 'scale'],
+        'triangular' => ['min', 'mode', 'max'],
+        'gamma' || 'weibull' || 'pareto' => ['shape', 'scale', 'min', 'max'],
+        'binomial' => ['n', 'p'],
+        'geometric' => ['p'],
+        'zipf' => ['a'],
+        'choice' => ['choices', 'weights'],
+        'boolean' => ['true_probability'],
+        'datetime' => ['start', 'end', 'rate_per_hour'],
+        _ => ['min', 'max'],
+      };
+
+  static dynamic _parseConditionValue(String key, String raw) {
+    final trimmed = raw.trim();
+    if (key == 'choices' || key == 'weights') {
+      try {
+        return jsonDecode(trimmed);
+      } on FormatException {
+        return trimmed
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .map((e) => num.tryParse(e) ?? e)
+            .toList();
+      }
+    }
+    if (key == 'start' || key == 'end') return trimmed;
+    final n = num.tryParse(trimmed);
+    if (n != null && n.isFinite) return n;
+    if (trimmed == 'true') return true;
+    if (trimmed == 'false') return false;
+    return trimmed;
+  }
 
   @override
   void dispose() {
-    for (final c in [_name, _description, _json]) {
+    for (final c in [_name, _description, _json, _search, _condJson]) {
       c.dispose();
     }
     super.dispose();
@@ -88,6 +152,9 @@ class _FieldEditorState extends State<FieldEditor> {
       _category = generatorInfo(id).category;
       _params = jsonDecode(jsonEncode(generatorInfo(id).defaults)) as Json;
       _json.text = prettyJson.convert(_params);
+      _condJson.text = '';
+      _condExpert = false;
+      _condError = null;
       _kind = generatorInfo(id).kind;
       _primary = false;
       _error = null;
@@ -203,6 +270,8 @@ class _FieldEditorState extends State<FieldEditor> {
             'min_length',
             'max_length',
             'mask',
+            'regex',
+            'corpus',
             'alphabet',
             'domain',
           ]) {
@@ -219,12 +288,19 @@ class _FieldEditorState extends State<FieldEditor> {
             _params['max_words'] = bounds.$2;
           }
           if (v == 'mask') _params['mask'] = 'SKU-###-??';
+          if (v == 'regex') _params['regex'] = r'[A-Z]{2}-\d{4}';
           if (v == 'alphanumeric') {
             _params['min_length'] = 12;
             _params['max_length'] = 12;
           }
         }
-        _params[key] = v;
+        if ((key == 'offset_from' || key == 'source_field') &&
+            (v == null || v.isEmpty)) {
+          _params.remove(key);
+        } else {
+          _params[key] = v;
+        }
+        _json.text = prettyJson.convert(_params);
       }),
     ),
   );
@@ -266,9 +342,9 @@ class _FieldEditorState extends State<FieldEditor> {
       'timeseries' => [
         ('baseline', 'Baseline'),
         ('trend', 'Linear trend per row'),
-        ('amplitude', 'Seasonal amplitude'),
-        ('period', 'Seasonal period (rows)'),
-        ('ar', 'AR(1) autocorrelation (-0.99..0.99)'),
+        ('seasonality_amplitude', 'Seasonal amplitude'),
+        ('seasonality_period', 'Seasonal period (rows)'),
+        ('ar1', 'AR(1) autocorrelation (-0.99..0.99)'),
         ('noise_std', 'Innovation noise std dev'),
       ],
       _ => <(String, String)>[],
@@ -345,13 +421,11 @@ class _FieldEditorState extends State<FieldEditor> {
         ],
         _parameter(
           'words',
-          'Your stress-test tokens (required)',
+          'Your stress-test tokens (optional — leave blank for automatic phonotactic generation)',
           list: true,
           lines: 3,
-          help: 'Explicit tokens only. No built-in vocabulary is provided.',
-        ),
-        const InfoNote(
-          'This is random stress-test text, not prose. Use compositional grammar or complete scenarios when meaning matters.',
+          help:
+              'One token per line. Leave blank for automatic phonotactic word generation.',
         ),
       ],
       if (pattern == 'alphanumeric') ...[
@@ -382,7 +456,7 @@ class _FieldEditorState extends State<FieldEditor> {
               '# = digit, ? = lowercase letter, A = uppercase letter, * = letter or digit.',
         ),
       if (pattern == 'regex')
-        _parameter('pattern', 'Bounded regex pattern', hint: r'[A-Z]{2}-\d{4}'),
+        _parameter('regex', 'Bounded regex pattern', hint: r'[A-Z]{2}-\d{4}'),
       if (pattern == 'markov')
         _parameter(
           'corpus',
@@ -457,13 +531,13 @@ class _FieldEditorState extends State<FieldEditor> {
         }, fallback: 'en'),
         _parameter(
           'first_names',
-          'First names (required unless full names supplied)',
+          'First names (optional — leave blank for automatic phonotactic generation)',
           list: true,
           lines: 2,
         ),
         _parameter(
           'last_names',
-          'Last names (required unless full names supplied)',
+          'Last names (optional — leave blank for automatic phonotactic generation)',
           list: true,
           lines: 2,
         ),
@@ -509,9 +583,10 @@ class _FieldEditorState extends State<FieldEditor> {
         _parameter('end', 'End date / timestamp'),
         if (_params['mode'] == 'poisson_monotonic')
           _parameter(
-            'rate_per_second',
-            'Arrival rate (events/sec)',
+            'rate_per_hour',
+            'Arrival rate (events/hour)',
             number: true,
+            hint: '36.0',
           ),
         _select('offset_from', 'Relative offset from earlier date (optional)', {
           '': 'None (absolute range)',
@@ -650,12 +725,12 @@ class _FieldEditorState extends State<FieldEditor> {
               ? 'fields'
               : _generator == 'one_of'
               ? 'variants'
-              : 'element',
+              : 'item',
           _generator == 'object'
               ? 'Nested fields (JSON array)'
               : _generator == 'one_of'
               ? 'Polymorphic variants (JSON array)'
-              : 'Element generator (JSON object)',
+              : 'Item generator (JSON object)',
           structured: true,
           lines: 6,
         ),
@@ -672,6 +747,346 @@ class _FieldEditorState extends State<FieldEditor> {
     };
   }
 
+  Widget _conditionOnTile() {
+    final earlierNames = [
+      for (final f in widget.earlierFields)
+        if (f['name'] is String) f['name'] as String,
+    ];
+    final cond = _params['condition_on'] is Json
+        ? _params['condition_on'] as Json
+        : null;
+    final selectedField = cond != null && earlierNames.contains(cond['field'])
+        ? cond['field'] as String
+        : '';
+    final cases = cond != null && cond['cases'] is Json
+        ? cond['cases'] as Json
+        : <String, dynamic>{};
+    final allowedKeys = _conditionOverrideKeys(_generator);
+
+    void syncConditionJson() {
+      _json.text = prettyJson.convert(_params);
+      _condJson.text = _params['condition_on'] is Json
+          ? prettyJson.convert(_params['condition_on'])
+          : '';
+    }
+
+    String suggestCaseKey(String fieldName, int index) {
+      for (final f in widget.earlierFields) {
+        if (f['name'] == fieldName) {
+          final p = f['params'];
+          if (p is Json && p['choices'] is List) {
+            final choices = (p['choices'] as List).map((e) => '$e').toList();
+            for (final c in choices) {
+              if (!cases.containsKey(c)) return c;
+            }
+          }
+          if (f['generator'] == 'boolean') {
+            if (!cases.containsKey('true')) return 'true';
+            if (!cases.containsKey('false')) return 'false';
+          }
+        }
+      }
+      return 'case_${index + 1}';
+    }
+
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text(
+        tr(
+          'Conditional distribution (condition_on)',
+          'Умовний розподіл (condition_on)',
+        ),
+      ),
+      subtitle: selectedField.isNotEmpty
+          ? Text(
+              '${tr('When', 'За полем')} $selectedField · ${cases.length} ${tr('cases', 'випадків')}',
+              style: const TextStyle(fontSize: 11, color: mint),
+            )
+          : null,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(
+            tr('Expert condition_on JSON', 'Експертний JSON condition_on'),
+          ),
+          value: _condExpert,
+          onChanged: (v) {
+            try {
+              if (v) {
+                _condJson.text = prettyJson.convert(
+                  _params['condition_on'] ??
+                      {
+                        'field': earlierNames.first,
+                        'cases': <String, dynamic>{},
+                      },
+                );
+              } else {
+                final text = _condJson.text.trim();
+                if (text.isEmpty || text == 'null') {
+                  _params.remove('condition_on');
+                } else {
+                  final decoded = jsonDecode(text);
+                  if (decoded is! Json) {
+                    throw const FormatException('Expected a JSON object.');
+                  }
+                  _params['condition_on'] = decoded;
+                }
+                _json.text = prettyJson.convert(_params);
+              }
+              setState(() {
+                _condExpert = v;
+                _condError = null;
+                _condRevision++;
+              });
+            } on FormatException catch (e) {
+              setState(() => _condError = e.message);
+            }
+          },
+        ),
+        if (_condExpert)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TextField(
+              controller: _condJson,
+              minLines: 4,
+              maxLines: 10,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              decoration: InputDecoration(
+                labelText: 'condition_on · JSON',
+                hintText: '{"field": "tier", "cases": {"vip": {"mean": 120}}}',
+                errorText: _condError,
+              ),
+              onChanged: (text) {
+                final trimmed = text.trim();
+                if (trimmed.isEmpty || trimmed == 'null') {
+                  _params.remove('condition_on');
+                  _condError = null;
+                  _json.text = prettyJson.convert(_params);
+                  return;
+                }
+                try {
+                  final decoded = jsonDecode(trimmed);
+                  if (decoded is Json) {
+                    _params['condition_on'] = decoded;
+                    _condError = null;
+                    _json.text = prettyJson.convert(_params);
+                  }
+                } on FormatException {
+                  // Wait for valid JSON.
+                }
+              },
+            ),
+          )
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<String>(
+              key: ValueKey('cond-field-$selectedField-$_condRevision'),
+              initialValue: selectedField,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: tr(
+                  'Condition on earlier column',
+                  'Залежність від попередньої колонки',
+                ),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(tr('None (unconditional)', 'Немає (незалежний)')),
+                ),
+                for (final f in earlierNames)
+                  DropdownMenuItem(value: f, child: Text(f)),
+              ],
+              onChanged: (v) => setState(() {
+                if (v == null || v.isEmpty) {
+                  _params.remove('condition_on');
+                } else {
+                  final existingCases = cond != null && cond['cases'] is Json
+                      ? cloneJson(cond['cases'] as Json)
+                      : <String, dynamic>{};
+                  if (existingCases.isEmpty) {
+                    final firstParam = allowedKeys.first;
+                    final firstVal =
+                        _params[firstParam] ??
+                        generatorInfo(_generator).defaults[firstParam] ??
+                        0;
+                    existingCases[suggestCaseKey(v, 0)] = <String, dynamic>{
+                      firstParam: firstVal,
+                    };
+                  }
+                  _params['condition_on'] = <String, dynamic>{
+                    'field': v,
+                    'cases': existingCases,
+                    if (cond?['default'] is Json) 'default': cond!['default'],
+                  };
+                }
+                _condRevision++;
+                syncConditionJson();
+              }),
+            ),
+          ),
+          if (selectedField.isNotEmpty) ...[
+            for (final entry in cases.entries.toList().asMap().entries)
+              Builder(
+                builder: (_) {
+                  final idx = entry.key;
+                  var liveKey = entry.value.key;
+                  final overrideMap = entry.value.value is Json
+                      ? entry.value.value as Json
+                      : <String, dynamic>{};
+                  final activeParam =
+                      overrideMap.keys.isNotEmpty &&
+                          allowedKeys.contains(overrideMap.keys.first)
+                      ? overrideMap.keys.first
+                      : allowedKeys.first;
+                  final activeVal = overrideMap[activeParam];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  key: ValueKey(
+                                    'cond-case-$_condRevision-$idx-$liveKey',
+                                  ),
+                                  initialValue: liveKey,
+                                  decoration: InputDecoration(
+                                    labelText: tr(
+                                      'When $selectedField ==',
+                                      'Коли $selectedField ==',
+                                    ),
+                                  ),
+                                  onChanged: (newKey) {
+                                    final trimmed = newKey.trim();
+                                    if (trimmed.isEmpty ||
+                                        trimmed == liveKey ||
+                                        cases.containsKey(trimmed)) {
+                                      return;
+                                    }
+                                    final val = cases.remove(liveKey);
+                                    if (val != null) {
+                                      cases[trimmed] = val;
+                                      liveKey = trimmed;
+                                      syncConditionJson();
+                                    }
+                                  },
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: tr('Remove case', 'Видалити випадок'),
+                                onPressed: () => setState(() {
+                                  cases.remove(liveKey);
+                                  _condRevision++;
+                                  syncConditionJson();
+                                }),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                    'cond-param-$_condRevision-$idx-$activeParam',
+                                  ),
+                                  initialValue: activeParam,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: tr('Override param', 'Параметр'),
+                                  ),
+                                  items: [
+                                    for (final k in allowedKeys)
+                                      DropdownMenuItem(
+                                        value: k,
+                                        child: Text(k),
+                                      ),
+                                  ],
+                                  onChanged: (newParam) {
+                                    if (newParam == null ||
+                                        newParam == activeParam) {
+                                      return;
+                                    }
+                                    setState(() {
+                                      overrideMap.remove(activeParam);
+                                      overrideMap[newParam] =
+                                          _params[newParam] ??
+                                          generatorInfo(
+                                            _generator,
+                                          ).defaults[newParam] ??
+                                          0;
+                                      _condRevision++;
+                                      syncConditionJson();
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextFormField(
+                                  key: ValueKey(
+                                    'cond-val-$_condRevision-$idx-$activeParam',
+                                  ),
+                                  initialValue: activeVal is List
+                                      ? jsonEncode(activeVal)
+                                      : '${activeVal ?? ''}',
+                                  decoration: InputDecoration(
+                                    labelText: tr('Value', 'Значення'),
+                                  ),
+                                  onChanged: (raw) {
+                                    overrideMap[activeParam] =
+                                        _parseConditionValue(activeParam, raw);
+                                    syncConditionJson();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () => setState(() {
+                    final nextKey = suggestCaseKey(selectedField, cases.length);
+                    final firstParam = allowedKeys.first;
+                    cases[nextKey] = <String, dynamic>{
+                      firstParam:
+                          _params[firstParam] ??
+                          generatorInfo(_generator).defaults[firstParam] ??
+                          0,
+                    };
+                    _condRevision++;
+                    syncConditionJson();
+                  }),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: Text(tr('Add case', 'Додати випадок')),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
   void _save() {
     if (!_form.currentState!.validate()) return;
     if (widget.existingNames.contains(_name.text.trim())) {
@@ -679,9 +1094,15 @@ class _FieldEditorState extends State<FieldEditor> {
       return;
     }
     try {
-      final params = _expert ? jsonDecode(_json.text) : _params;
+      final params = _expert ? jsonDecode(_json.text) : cloneJson(_params);
       if (params is! Json) {
         throw const FormatException('Parameters must be a JSON object.');
+      }
+      if (!_expert && params['condition_on'] is Json) {
+        final cond = params['condition_on'] as Json;
+        if (cond['cases'] is! Json || (cond['cases'] as Json).isEmpty) {
+          params.remove('condition_on');
+        }
       }
       final field = <String, dynamic>{
         'name': _name.text.trim(),
@@ -704,34 +1125,109 @@ class _FieldEditorState extends State<FieldEditor> {
   Widget build(BuildContext context) {
     final info = generatorInfo(_generator);
     final small = MediaQuery.sizeOf(context).width < 760;
+    final visibleGenerators = _query.isEmpty
+        ? generators.where((g) => g.category == _category).toList()
+        : generators
+              .where(
+                (g) =>
+                    g.id.toLowerCase().contains(_query) ||
+                    g.title.toLowerCase().contains(_query) ||
+                    g.category.toLowerCase().contains(_query) ||
+                    g.description.toLowerCase().contains(_query) ||
+                    g.example.toLowerCase().contains(_query),
+              )
+              .toList();
     final chooser = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Eyebrow('Choose a behaviour'),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        TextField(
+          key: const ValueKey('generator-search'),
+          controller: _search,
+          decoration: InputDecoration(
+            hintText: tr(
+              'Search 33 generators…',
+              'Пошук серед 33 генераторів…',
+            ),
+            prefixIcon: const Icon(Icons.search, size: 18),
+            suffixIcon: _query.isNotEmpty
+                ? IconButton(
+                    tooltip: tr('Clear search', 'Очистити пошук'),
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    },
+                  )
+                : null,
+          ),
+          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+        ),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (final category in [
-              'Numbers',
-              'Text',
-              'Categories',
-              'Identifiers',
-              'Structured',
-              'Other',
-            ])
-              ChoiceChip(
-                label: Text(category),
-                selected: _category == category,
-                onSelected: (_) => _choose(
-                  generators.firstWhere((g) => g.category == category).id,
+            for (final id in _quickPickIds)
+              ActionChip(
+                key: ValueKey('quick-gen-$id'),
+                avatar: Icon(
+                  generatorInfo(id).icon,
+                  size: 14,
+                  color: _generator == id ? mint : muted,
                 ),
+                label: Text(
+                  id,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _generator == id ? mint : null,
+                  ),
+                ),
+                onPressed: () {
+                  if (_query.isNotEmpty) {
+                    _search.clear();
+                    _query = '';
+                  }
+                  _choose(id);
+                },
               ),
           ],
         ),
-        const SizedBox(height: 16),
-        for (final g in generators.where((g) => g.category == _category))
+        if (_query.isEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final category in [
+                'Numbers',
+                'Text',
+                'Categories',
+                'Identifiers',
+                'Structured',
+                'Other',
+              ])
+                ChoiceChip(
+                  label: Text(category),
+                  selected: _category == category,
+                  onSelected: (_) => _choose(
+                    generators.firstWhere((g) => g.category == category).id,
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        if (visibleGenerators.isEmpty)
+          InfoNote(
+            tr(
+              'No generators match "$_query".',
+              'Немає генераторів за запитом "$_query".',
+            ),
+            warning: true,
+          ),
+        for (final g in visibleGenerators)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Material(
@@ -758,7 +1254,7 @@ class _FieldEditorState extends State<FieldEditor> {
                   ),
                 ),
                 subtitle: Text(
-                  g.id,
+                  _query.isEmpty ? g.id : '${g.id} · ${g.category}',
                   style: const TextStyle(fontSize: 11, color: muted),
                 ),
                 trailing: g.id == _generator
@@ -838,6 +1334,10 @@ class _FieldEditorState extends State<FieldEditor> {
             )
           else
             ..._guided(),
+          if (!_expert &&
+              _supportsConditionOn &&
+              widget.earlierFields.isNotEmpty)
+            _conditionOnTile(),
           const SizedBox(height: 10),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -1082,10 +1582,12 @@ class _ShapePainter extends CustomPainter {
         }(),
         'timeseries' => () {
           final trend = _num('trend', 0.1).clamp(-1.0, 1.0);
-          final amp = _num('amplitude', 10.0).abs();
+          final amp = _num('seasonality_amplitude', 10.0).abs();
+          final period = math.max(2.0, _num('seasonality_period', 24.0));
+          final cycles = (48.0 / period).clamp(1.0, 6.0);
           final wave =
               0.5 +
-              0.3 * math.sin(t * math.pi * 4) * (amp / (amp + 5)) +
+              0.3 * math.sin(t * math.pi * 2 * cycles) * (amp / (amp + 5)) +
               trend * (t - 0.5) * 0.4;
           return wave.clamp(0.08, 1.0);
         }(),

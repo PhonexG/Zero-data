@@ -74,6 +74,8 @@ The backend is deliberately local-first: an in-process queue with status files, 
 | `src/zero_data/generators.py` | Pure offline sampling, explicit text inputs and anomaly transforms | Queue, domain dictionaries or provider calls |
 | `src/zero_data/engine.py` | Column generation, grammar/scenario dispatch, foreign keys/templates, optional model filling | HTTP routes or archive retention |
 | `src/zero_data/export.py` | Planning, shard writing/provenance, strict audit integration, rollback, manifest/SQL loader/timings | Task-history persistence |
+| `src/zero_data/exporters/` | Pluggable format registry (`get_exporter`, `columns_to_frame`) and 13 writers (`tabular.py`, `json_exporter.py`, `sql.py`, `bson_exporter.py`, `specialized.py`) | Job queue or schema validation |
+| `src/zero_data/resources.py` | Zero-config CPU/cgroup v1 & v2 detection, worker planning, `CPUGovernor` (95–99% target) and coordination | HTTP routes or sampling math |
 | `src/zero_data/procedural/contract.py` | Pack keys/types, expression context/graph checks, local schemas, profile/quality validation | Filesystem, HTTP, real actions |
 | `src/zero_data/procedural/language.py` | Bounded JSON compiler/evaluator and variation/access tracing | Arbitrary code, linguistic knowledge or network |
 | `src/zero_data/procedural/plan.py` | Finite semantic producers, whole-family quotas/splits and index addressing | Row materialization or semantic-equivalence claims |
@@ -92,6 +94,9 @@ The backend is deliberately local-first: an in-process queue with status files, 
 | `apps/zero_data/lib/catalog.dart` | UI descriptions/default controls mapped to generator IDs | Bundled language/domain data |
 | `apps/zero_data/lib/design.dart` | Theme, panels/notices and formatting | Runtime state or HTTP |
 | `apps/zero_data/lib/editors.dart` | Empty scaffolds, reference-safe renames and dialogs | Procedural execution |
+| `apps/zero_data/lib/visual_editors.dart` | Visual `_CorrelationsDialog` (with live Cholesky PSD check), `AnomaliesEditor`, `SplitsEditor` and `ErDiagram` | Backend sampling or HTTP |
+| `apps/zero_data/lib/l10n.dart` | Bilingual `en`/`uk` localization helper (`AppLang`, `tr`, `setAppLang`) | Runtime state or API calls |
+| `apps/zero_data/lib/platform_io.dart`, `apps/zero_data/lib/platform_web.dart` | Conditional platform drafts, language preferences, dirty-unload guard and Web hash routing | Schema mutation |
 | `apps/zero_data/lib/api.dart` | API contract, in-memory token, pack saving and safe errors | Provider credentials or persistent token storage |
 | `apps/zero_data/lib/save_web.dart`, `apps/zero_data/lib/save_io.dart` | Conditional platform file saves | Schema mutation |
 
@@ -208,6 +213,16 @@ for all keys, visibility boundaries and what exact replay cannot prove.
 Source shards can split an effective batch. `_write_part` regenerates the aligned batch and slices the owned range so samples remain independent of shard size. This costs extra generation at boundaries; align shard sizes to practical batch multiples if that matters. Model tables also use bounded batches but model output is not deterministic.
 
 `_parts` submits no more than twice the active worker count. On failure/cancellation it signals running workers and waits for them to finish. A separate shutdown waiter allows the parent to keep consuming queue ownership messages; otherwise a child flushing a full queue feeder can deadlock with a parent waiting on child shutdown. Ownership messages matter for partial-file rollback, not just progress bars.
+
+### `exporters/` and `resources.py`
+
+| Symbol | Responsibility / rationale |
+| --- | --- |
+| `exporters.columns_to_frame` | Converts ordered NumPy column arrays into a typed Polars DataFrame (`Int64`, `Float64`, `Boolean`, `String`) |
+| `exporters.get_exporter` | Registry mapping all 13 output formats (`csv`, `tsv`, `parquet`, `arrow`, `json`, `jsonl`, `bson`, `sql`, `sqlite`, `graph_jsonl`, `cypher`, `redis_resp`, `custom_text`) to writer classes |
+| `resources.cpu_capacity` | Affinity- and cgroup v1/v2-aware logical CPU count |
+| `resources.physical_core_count` | Detects physical CPU cores on Linux from `/proc/cpuinfo`, falling back to `cpu_capacity()` |
+| `resources.CPUGovernor` | Targets 95–99% CPU utilization across parallel workers without starving the API process |
 
 ### `ai.py`
 

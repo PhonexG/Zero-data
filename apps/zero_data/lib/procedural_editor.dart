@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'api.dart';
 import 'design.dart';
 import 'editors.dart';
 import 'l10n.dart';
+import 'template_syntax.dart';
 
 /// Only an empty authoring scaffold: no domain text, dictionary or production preset.
 Json blankRulePack(String name) => {
@@ -21,6 +24,16 @@ Json blankRulePack(String name) => {
   'provenance': <String, dynamic>{},
 };
 
+String _sanitizeId(String raw, String fallback) {
+  final cleaned = raw
+      .trim()
+      .replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')
+      .replaceAll(RegExp(r'_+'), '_');
+  if (cleaned.isEmpty) return fallback;
+  final prefixed = RegExp(r'^[0-9]').hasMatch(cleaned) ? '_$cleaned' : cleaned;
+  return prefixed.length > 64 ? prefixed.substring(0, 64) : prefixed;
+}
+
 class ProceduralPanel extends StatefulWidget {
   const ProceduralPanel({
     super.key,
@@ -28,6 +41,7 @@ class ProceduralPanel extends StatefulWidget {
     required this.api,
     required this.onChanged,
     required this.connected,
+    this.llmConfigured = false,
     this.preview = const {},
     this.qualityNotes = const [],
   });
@@ -35,6 +49,7 @@ class ProceduralPanel extends StatefulWidget {
   final ZeroApi api;
   final ValueChanged<Json> onChanged;
   final bool connected;
+  final bool llmConfigured;
   final List<dynamic> qualityNotes;
 
   @override
@@ -69,9 +84,9 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
   Future<void> _create() async {
     final name = await editText(
       context,
-      'Create your rule pack',
+      tr('Create rule pack', 'Створити пакет правил'),
       'rules',
-      label: 'Pack identifier',
+      label: tr('Pack identifier', 'Ідентифікатор пакета'),
     );
     if (name == null || !mounted) return;
     if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$').hasMatch(name) ||
@@ -135,11 +150,35 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
         pack: pack,
         api: widget.api,
         connected: widget.connected,
+        llmConfigured: widget.llmConfigured,
       ),
     );
     if (result != null && mounted) {
       _change((config) => config['rule_packs'][name] = result);
     }
+  }
+
+  Future<void> _removePack(String name) async {
+    if (!await confirm(
+      context,
+      tr(
+        'Remove rule pack “$name” and any scenario tables using it?',
+        'Видалити пакет «$name» і пов’язані таблиці сценаріїв?',
+      ),
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    _change((config) {
+      (config['rule_packs'] as Json).remove(name);
+      (config['tables'] as List).removeWhere(
+        (t) => t['scenario'] is Json && t['scenario']['pack'] == name,
+      );
+      if ((config['tables'] as List).isEmpty) {
+        (config['tables'] as List).add(newTable('data'));
+      }
+    });
+    setState(() => _selected = null);
   }
 
   void _enable(String name) {
@@ -188,133 +227,195 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
         ? _selected
         : _packs.keys.firstOrNull;
     final pack = name == null ? null : _packs[name] as Json;
-    final tables = (widget.config['tables'] as List).where(
-      (t) => t['scenario'] is Json,
-    );
+    final tables = (widget.config['tables'] as List)
+        .where((t) => t['scenario'] is Json)
+        .cast<Json>()
+        .toList();
+    final has801010 =
+        widget.config['splits'] is Map &&
+        (widget.config['splits'] as Map)['train'] != null;
+
     return SectionCard(
+      padding: 18,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      tr(
-                        'Text & training scenarios (LoRA DSL)',
-                        'Сценарії (LoRA DSL)',
-                      ),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      '${_packs.length} ${tr('packs', 'паків')} · ${tables.length} ${tr('scenarios', 'сценаріїв')}',
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
-                    const HelpTip(
-                      'Author semantics, grammar and complete paths offline without a model. Quality is audited after writing JSONL.',
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Wrap(
             spacing: 10,
-            runSpacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.tonalIcon(
-                onPressed: () => _action(_create),
-                icon: const Icon(Icons.add),
-                label: const Text('Create rule pack'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    tr(
+                      'LoRA & Training Scenarios',
+                      'Сценарії навчання (LoRA DSL)',
+                    ),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    '${_packs.length} ${tr('packs', 'паків')} · ${tables.length} ${tr('scenarios', 'сценаріїв')}',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: () => _action(_import),
-                icon: const Icon(Icons.file_open_outlined),
-                label: const Text('Import rule pack'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () => _action(_create),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: Text(tr('Create', 'Створити')),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _action(_import),
+                    icon: const Icon(Icons.file_open_outlined, size: 17),
+                    label: Text(tr('Import', 'Імпорт')),
+                  ),
+                  if (pack != null && name != null) ...[
+                    FilledButton.icon(
+                      key: const ValueKey('edit-rule-pack'),
+                      onPressed: () => _action(() => _edit(name, pack)),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                      label: Text(tr('Edit', 'Редагувати')),
+                    ),
+                    PopupMenuButton<String>(
+                      key: const ValueKey('pack-overflow-menu'),
+                      tooltip: tr('Pack actions', 'Дії з пакетом'),
+                      icon: const Icon(Icons.more_horiz, size: 20),
+                      onSelected: (action) {
+                        switch (action) {
+                          case 'validate':
+                            unawaited(_action(() => _validate(name)));
+                          case 'export':
+                            unawaited(
+                              _action(() async {
+                                await widget.api.saveRulePack(pack);
+                              }),
+                            );
+                          case 'enable':
+                            _enable(name);
+                          case 'remove':
+                            unawaited(_action(() => _removePack(name)));
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'validate',
+                          enabled: widget.connected && !_checking,
+                          child: Text(
+                            _checking
+                                ? tr('Checking…', 'Перевірка…')
+                                : tr('Validate', 'Перевірити'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'export',
+                          child: Text(tr('Export', 'Експортувати')),
+                        ),
+                        PopupMenuItem(
+                          value: 'enable',
+                          enabled: (pack['paths'] as List? ?? []).isNotEmpty,
+                          child: Text(
+                            tr('Use for training', 'Використати для навчання'),
+                          ),
+                        ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: 'remove',
+                          child: Text(tr('Remove', 'Видалити')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
-              for (final key in _packs.keys)
-                ChoiceChip(
-                  label: Text(key),
-                  selected: key == name,
-                  onSelected: (_) => setState(() => _selected = key),
-                ),
             ],
           ),
-          if (pack != null && name != null) ...[
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              children: [
-                Text(
-                  '${(pack['slots'] as Map?)?.length ?? 0} typed slots',
-                  style: const TextStyle(color: muted),
-                ),
-                Text(
-                  '${(pack['rules'] as Map?)?.length ?? 0} grammar rules',
-                  style: const TextStyle(color: muted),
-                ),
-                Text(
-                  '${(pack['paths'] as List?)?.length ?? 0} complete paths',
-                  style: const TextStyle(color: muted),
-                ),
-                Text(
-                  '${(pack['tools'] as Map?)?.length ?? 0} local contracts',
-                  style: const TextStyle(color: muted),
-                ),
-              ],
-            ),
+          if (_packs.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                OutlinedButton.icon(
-                  onPressed: () => _action(() => _edit(name, pack)),
-                  icon: const Icon(Icons.account_tree_outlined),
-                  label: const Text('Edit grammar & scenarios'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: !widget.connected || _checking
-                      ? null
-                      : () => _action(() => _validate(name)),
-                  icon: const Icon(Icons.fact_check_outlined),
-                  label: Text(_checking ? 'Checking…' : 'Validate pack'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _action(() async {
-                    await widget.api.saveRulePack(pack);
-                  }),
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Export rule pack'),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: (pack['paths'] as List? ?? []).isEmpty
-                      ? null
-                      : () => _enable(name),
-                  icon: const Icon(Icons.playlist_add),
-                  label: const Text('Use for training records'),
-                ),
+                for (final key in _packs.keys)
+                  ChoiceChip(
+                    label: Text(key),
+                    selected: key == name,
+                    onSelected: (_) => setState(() => _selected = key),
+                  ),
+                if (pack != null)
+                  Text(
+                    '${(pack['profile'] as Json?)?['kind'] ?? 'messages'} · ${(pack['slots'] as Map?)?.length ?? 0} ${tr('vars', 'змінних')} · ${(pack['paths'] as List?)?.length ?? 0} ${tr('flows', 'сценаріїв')} · ${(pack['tools'] as Map?)?.length ?? 0} ${tr('tools', 'інструм.')}',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
               ],
             ),
           ],
           if (_validated.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             InfoNote(
-              'Pack structure checked · ${_validated['rules']} rules, ${_validated['paths']} paths. Generation and actual-file audit still required.',
+              'Pack structure checked · ${_validated['rules']} rules, ${_validated['paths']} paths.',
             ),
           ],
-          for (final raw in tables) ...[
-            const SizedBox(height: 20),
-            _coverage(raw as Json),
-          ],
-          if (_error != null) ...[
+          if (tables.isNotEmpty) ...[
             const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(
+                      '80 / 10 / 10 family-disjoint split',
+                      'Спліт 80 / 10 / 10 (без витоку сімей)',
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                Switch(
+                  key: const ValueKey('procedural-split-switch'),
+                  value: has801010,
+                  onChanged: (v) => _change((config) {
+                    if (v) {
+                      config['splits'] = {
+                        'train': 0.8,
+                        'validation': 0.1,
+                        'test': 0.1,
+                      };
+                    } else {
+                      config.remove('splits');
+                    }
+                  }),
+                ),
+              ],
+            ),
+            for (final table in tables) ...[
+              const SizedBox(height: 12),
+              _coverage(table),
+            ],
+          ] else if (pack != null && (pack['paths'] as List? ?? []).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _enable(name!),
+                  icon: const Icon(Icons.playlist_add, size: 17),
+                  label: Text(
+                    tr('Use for training', 'Використати для навчання'),
+                  ),
+                ),
+              ),
+            ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
             InfoNote(_error!, warning: true),
           ],
           for (final note in widget.qualityNotes)
@@ -340,107 +441,136 @@ class _ProceduralPanelState extends State<ProceduralPanel> {
       target['scenario'][key] = value;
     });
     final summary = widget.preview[table['name']] as Json?;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '${table['name']} · family-disjoint coverage',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: () => _action(() async {
-            final value = await editJson(
-              context,
-              'Exact family counts by group',
-              settings['family_counts'] ?? {},
-              help:
-                  'One count per group; their sum must equal semantic families. Weights are used only when this is absent.',
-            );
-            if (value is Json && mounted) update('family_counts', value);
-          }),
-          child: const Text('Exact family quotas'),
-        ),
-        TextButton(
-          onPressed: () => _change((config) {
-            final target =
-                (config['tables'] as List).firstWhere(
-                      (t) => t['name'] == table['name'],
-                    )
-                    as Json;
-            (target['scenario'] as Json).remove('family_counts');
-            target.remove('rows_count');
-            target.remove('fields');
-          }),
-          child: const Text('Use family weights instead'),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final entry in {
-              'families': 'Semantic families',
-              'variants': 'Surface variants',
-              'train_multiple': 'Train row multiple',
-            }.entries)
-              SizedBox(
-                width: 190,
-                child: TextFormField(
-                  key: ValueKey('${table['name']}-${entry.key}'),
-                  initialValue:
-                      '${settings[entry.key] ?? (entry.key == 'families' ? 100 : 1)}',
-                  decoration: InputDecoration(labelText: entry.value),
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) {
-                    settings[entry.key] = int.tryParse(v) ?? v;
-                    table.remove('rows_count');
-                    table.remove('fields');
-                  },
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ink,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${table['name']} · ${settings['pack']}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton(
-              onPressed: () => _change(
-                (config) => config['splits'] = {
-                  'train': 0.8,
-                  'validation': 0.1,
-                  'test': 0.1,
+              PopupMenuButton<String>(
+                tooltip: tr('Scenario table actions', 'Дії таблиці сценарію'),
+                icon: const Icon(Icons.more_horiz, size: 19, color: muted),
+                onSelected: (action) {
+                  if (action == 'quotas') {
+                    unawaited(
+                      _action(() async {
+                        final value = await editJson(
+                          context,
+                          tr(
+                            'Exact family counts by group',
+                            'Точні квоти сімей по групах',
+                          ),
+                          settings['family_counts'] ?? {},
+                          help:
+                              'One count per group; their sum must equal semantic families.',
+                        );
+                        if (value is Json && mounted) {
+                          update('family_counts', value);
+                        }
+                      }),
+                    );
+                  } else if (action == 'weights') {
+                    _change((config) {
+                      final target =
+                          (config['tables'] as List).firstWhere(
+                                (t) => t['name'] == table['name'],
+                              )
+                              as Json;
+                      (target['scenario'] as Json).remove('family_counts');
+                      target.remove('rows_count');
+                      target.remove('fields');
+                    });
+                  } else if (action == 'remove') {
+                    _change(
+                      (config) => (config['tables'] as List).removeWhere(
+                        (t) => t['name'] == table['name'],
+                      ),
+                    );
+                  }
                 },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'quotas',
+                    child: Text(tr('Exact family quotas', 'Точні квоти сімей')),
+                  ),
+                  PopupMenuItem(
+                    value: 'weights',
+                    child: Text(
+                      tr(
+                        'Use family weights instead',
+                        'Використовувати ваги сімей',
+                      ),
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'remove',
+                    child: Text(
+                      tr('Remove scenario table', 'Видалити таблицю сценарію'),
+                    ),
+                  ),
+                ],
               ),
-              child: const Text('Family split 80 / 10 / 10'),
-            ),
-            TextButton(
-              onPressed: () => _change((config) => config.remove('splits')),
-              child: const Text('No splits'),
-            ),
-            TextButton(
-              onPressed: () => _change(
-                (config) => (config['tables'] as List).removeWhere(
-                  (t) => t['name'] == table['name'],
-                ),
-              ),
-              child: const Text('Remove scenario table'),
-            ),
-          ],
-        ),
-        if (summary != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: InfoNote(
-              'Planned ${summary['rows']} records across ${summary['families']} families. Rows by split: ${summary['split_rows']}. Weights allocate whole families; path lengths affect row ratios.',
-            ),
+            ],
           ),
-      ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final entry in {
+                'families': tr('Semantic families', 'Семантичних сімей'),
+                'variants': tr('Surface variants', 'Варіантів формулювань'),
+                'train_multiple': tr('Train multiple', 'Множник train'),
+              }.entries)
+                SizedBox(
+                  width: 170,
+                  child: TextFormField(
+                    key: ValueKey('${table['name']}-${entry.key}'),
+                    initialValue:
+                        '${settings[entry.key] ?? (entry.key == 'families' ? 100 : 1)}',
+                    decoration: InputDecoration(labelText: entry.value),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      final parsed = int.tryParse(v.trim());
+                      if (parsed == null || parsed < 1) return;
+                      settings[entry.key] = parsed;
+                      table.remove('rows_count');
+                      table.remove('fields');
+                    },
+                  ),
+                ),
+            ],
+          ),
+          if (summary != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: InfoNote(
+                'Planned ${summary['rows']} records across ${summary['families']} families · splits: ${summary['split_rows']}.',
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
+
+enum _RulePackView { guided, expertTabs, expertJson }
 
 class RulePackEditor extends StatefulWidget {
   const RulePackEditor({
@@ -448,10 +578,12 @@ class RulePackEditor extends StatefulWidget {
     required this.pack,
     required this.api,
     required this.connected,
+    this.llmConfigured = false,
   });
   final Json pack;
   final ZeroApi api;
   final bool connected;
+  final bool llmConfigured;
 
   @override
   State<RulePackEditor> createState() => _RulePackEditorState();
@@ -459,18 +591,58 @@ class RulePackEditor extends StatefulWidget {
 
 class _RulePackEditorState extends State<RulePackEditor> {
   late Json _pack = cloneJson(widget.pack);
+  _RulePackView _view = _RulePackView.guided;
+  int _guidedStep = 0; // 0: Format & Tools, 1: Variables, 2: Flows & Test
   int _tab = 0, _revision = 0;
   final List<String> _undo = [], _redo = [];
   late String _checkpoint = jsonEncode(_pack);
-  bool _expert = false, _checking = false;
+  bool _checking = false;
+  bool _testingSample = false;
+  bool _expanding = false;
   String? _error;
+  Json? _sampleRow;
+  String? _sampleError;
   late final _json = TextEditingController(text: prettyJson.convert(_pack));
+
+  // Guided Flow text controllers for smooth editing & {var} chip insertion.
+  final Map<String, TextEditingController> _flowControllers = {};
+  String? _activeFlowFieldKey;
+  void Function(String)? _activeFlowSync;
+
   static const tabs = ['Contract', 'Slots', 'Grammar', 'Paths', 'Quality'];
+
+  static const _profiles = [
+    ('messages', 'Messages / Chat', 'OpenAI / TRL chat messages'),
+    ('qwen-react', 'Qwen ReAct', 'Tool calling + ChatML'),
+    ('alpaca', 'Alpaca', 'instruction / input / output'),
+    ('sharegpt', 'ShareGPT', 'conversations (human / gpt)'),
+    ('dpo', 'DPO', 'prompt / chosen / rejected'),
+    ('pretraining', 'Pretraining', 'Plain document text stream'),
+  ];
 
   @override
   void dispose() {
     _json.dispose();
+    for (final c in _flowControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  void _clearFlowControllers() {
+    for (final c in _flowControllers.values) {
+      c.dispose();
+    }
+    _flowControllers.clear();
+    _activeFlowFieldKey = null;
+    _activeFlowSync = null;
+  }
+
+  TextEditingController _flowCtrl(String key, String initialText) {
+    return _flowControllers.putIfAbsent(
+      key,
+      () => TextEditingController(text: initialText),
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -481,17 +653,19 @@ class _RulePackEditorState extends State<RulePackEditor> {
     }
   }
 
-  void _set(void Function() update) => setState(() {
-    if (_undo.isEmpty || _undo.last != _checkpoint) {
-      _undo.add(_checkpoint);
-      if (_undo.length > 30) _undo.removeAt(0);
-    }
-    _redo.clear();
-    update();
-    _checkpoint = jsonEncode(_pack);
-    _error = null;
-    _revision++;
-  });
+  void _set(void Function() update, {bool resetFlowCtrls = false}) =>
+      setState(() {
+        if (_undo.isEmpty || _undo.last != _checkpoint) {
+          _undo.add(_checkpoint);
+          if (_undo.length > 30) _undo.removeAt(0);
+        }
+        _redo.clear();
+        update();
+        if (resetFlowCtrls) _clearFlowControllers();
+        _checkpoint = jsonEncode(_pack);
+        _error = null;
+        _revision++;
+      });
 
   void _history(bool redo) => setState(() {
     final source = redo ? _redo : _undo;
@@ -500,6 +674,7 @@ class _RulePackEditorState extends State<RulePackEditor> {
     _pack = jsonDecode(source.removeLast()) as Json;
     _checkpoint = jsonEncode(_pack);
     _json.text = prettyJson.convert(_pack);
+    _clearFlowControllers();
     _revision++;
     _error = null;
   });
@@ -523,7 +698,7 @@ class _RulePackEditorState extends State<RulePackEditor> {
   Future<void> _save() async {
     setState(() => _checking = true);
     try {
-      if (_expert) {
+      if (_view == _RulePackView.expertJson) {
         final value = jsonDecode(_json.text);
         if (value is! Json) {
           throw const FormatException('Expected a rule-pack object.');
@@ -576,6 +751,1286 @@ class _RulePackEditorState extends State<RulePackEditor> {
     }
     return value;
   }
+
+  void _switchView(_RulePackView next) {
+    if (next == _view) return;
+    try {
+      if (_view == _RulePackView.expertJson) {
+        final value = jsonDecode(_json.text);
+        if (value is! Json) {
+          throw const FormatException('Expected a pack object.');
+        }
+        _pack = _shape(value);
+        _clearFlowControllers();
+      }
+      if (next == _RulePackView.expertJson) {
+        _json.text = prettyJson.convert(_pack);
+      }
+      if (next == _RulePackView.guided) {
+        _clearFlowControllers();
+      }
+      setState(() {
+        _view = next;
+        _error = null;
+        _revision++;
+      });
+    } catch (e) {
+      setState(() => _error = '$e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Guided 3-Step LoRA Builder Helpers
+  // ---------------------------------------------------------------------------
+
+  Set<String> get _slotNames => (_pack['slots'] as Json).keys.toSet();
+  Set<String> get _ruleNames => (_pack['rules'] as Json).keys.toSet();
+
+  List<String> get _nonConstantSlots {
+    final slots = _pack['slots'] as Json;
+    return [
+      for (final entry in slots.entries)
+        if (entry.value is Json &&
+            !(entry.value as Json).containsKey('derive') &&
+            !(entry.value as Json).containsKey('value') &&
+            !(entry.value as Json).containsKey('weights'))
+          entry.key,
+    ];
+  }
+
+  void _syncPathGrounding(Json path, String reqText) {
+    final slots = _slotNames;
+    final usedInReq = extractTemplateVars(reqText);
+    final reqFacts =
+        (path['request_facts'] as Json?) ??
+        (path['request_facts'] = <String, dynamic>{});
+    // Auto-populate request_facts for any {slot} used in request.
+    for (final v in usedInReq) {
+      if (slots.contains(v)) {
+        reqFacts[v] = {'slot': v};
+      }
+    }
+    // Keep family_key valid (distinct non-constant input slots without weights).
+    final nonConst = _nonConstantSlots;
+    final fromReq = [
+      for (final v in usedInReq)
+        if (nonConst.contains(v)) v,
+    ];
+    final currentKey = [
+      for (final k in (path['family_key'] as List? ?? const []))
+        if (k is String && nonConst.contains(k)) k,
+    ];
+    if (fromReq.isNotEmpty) {
+      path['family_key'] = fromReq.toSet().toList();
+    } else if (currentKey.isNotEmpty) {
+      path['family_key'] = currentKey.toSet().toList();
+    } else if (nonConst.isNotEmpty) {
+      path['family_key'] = [nonConst.first];
+    }
+    if ((path['bucket'] as String? ?? '').isEmpty) {
+      path['bucket'] = 'general';
+    }
+    if ((path['family'] as String? ?? '').isEmpty) {
+      path['family'] = _sanitizeId(path['id'] as String? ?? 'flow', 'flow');
+    }
+  }
+
+  void _insertVariableChip(String varName) {
+    final key = _activeFlowFieldKey;
+    final ctrl = key != null ? _flowControllers[key] : null;
+    if (ctrl == null) return;
+    final token = '{$varName}';
+    final sel = ctrl.selection;
+    final text = ctrl.text;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final nextText = text.replaceRange(start, end, token);
+    ctrl.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: start + token.length),
+    );
+    _activeFlowSync?.call(nextText);
+  }
+
+  Future<void> _expandFieldPhrasings(
+    TextEditingController ctrl,
+    void Function(String) onUpdated,
+  ) async {
+    final seed = ctrl.text.trim();
+    if (seed.isEmpty) {
+      setState(
+        () => _error = tr(
+          'Type a starting sentence first before expanding phrasings.',
+          'Спочатку введіть базове речення для розширення варіантів.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _expanding = true;
+      _error = null;
+    });
+    try {
+      final variants = await widget.api.expandPhrasings(
+        intent: seed,
+        examples: [seed],
+        language: appLang.value == AppLang.uk ? 'uk' : 'en',
+        count: 6,
+      );
+      if (!mounted) return;
+      final cleaned = variants
+          .map(
+            (s) => s
+                .trim()
+                .replaceAll('[', '')
+                .replaceAll(']', '')
+                .replaceAll('|', '/'),
+          )
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList();
+      if (cleaned.isNotEmpty) {
+        final combined = cleaned.length == 1
+            ? cleaned.first
+            : '[${cleaned.join(' | ')}]';
+        ctrl.text = combined;
+        onUpdated(combined);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _expanding = false);
+    }
+  }
+
+  Future<void> _testOneSample() async {
+    setState(() {
+      _testingSample = true;
+      _sampleError = null;
+      _sampleRow = null;
+    });
+    try {
+      final packCopy = cloneJson(_pack);
+      final packName = _sanitizeId(
+        packCopy['name'] as String? ?? 'pack',
+        'pack',
+      );
+      packCopy['name'] = packName;
+      final previewConfig = <String, dynamic>{
+        'version': 2,
+        'project_name': 'sample_preview',
+        'format': 'jsonl',
+        'seed': null,
+        'rule_packs': {packName: packCopy},
+        'tables': [
+          {
+            'name': 'sample',
+            'scenario': {'pack': packName, 'families': 2, 'variants': 1},
+          },
+        ],
+      };
+      final result = await widget.api.preview(previewConfig, 1);
+      if (!mounted) return;
+      final tables = result['tables'] as Json? ?? {};
+      final rows = tables['sample'] as List? ?? const [];
+      setState(() {
+        _sampleRow = rows.isNotEmpty && rows.first is Json
+            ? rows.first as Json
+            : null;
+        if (_sampleRow == null) {
+          _sampleError = tr(
+            'Preview returned 0 records. Check that you have at least 1 variable and 1 flow.',
+            'Прев’ю повернуло 0 записів. Перевірте наявність хоча б 1 змінної та 1 сценарію.',
+          );
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _sampleError = '$e');
+    } finally {
+      if (mounted) setState(() => _testingSample = false);
+    }
+  }
+
+  // --- Step 1: Format & Tools ---
+  Widget _guidedStep1() {
+    final profile =
+        _pack.putIfAbsent('profile', () => <String, dynamic>{}) as Json;
+    final tools = _pack.putIfAbsent('tools', () => <String, dynamic>{}) as Json;
+    final kind = profile['kind'] as String? ?? 'messages';
+    final systemText = profile['system'] is String
+        ? profile['system'] as String
+        : (formatTemplateSyntax(profile['system']) ?? '');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr(
+            '1. Output format & system prompt',
+            '1. Формат навчання та системний промпт',
+          ),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: ValueKey('g-pack-name-$_revision'),
+          initialValue: _pack['name'] as String? ?? 'rules',
+          decoration: InputDecoration(
+            labelText: tr('Pack identifier', 'Ідентифікатор пакета'),
+          ),
+          onChanged: (v) => _pack['name'] = _sanitizeId(v, 'rules'),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (id, title, subtitle) in _profiles)
+              ChoiceChip(
+                key: ValueKey('profile-$id'),
+                label: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 10, color: muted),
+                    ),
+                  ],
+                ),
+                selected: kind == id,
+                onSelected: (_) => _set(() => profile['kind'] = id),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        TextFormField(
+          key: ValueKey('g-system-$_revision'),
+          initialValue: systemText,
+          minLines: 2,
+          maxLines: 5,
+          decoration: InputDecoration(
+            labelText: tr('System prompt', 'Системний промпт'),
+            hintText: tr(
+              'You are a helpful assistant that answers concisely using verified facts.',
+              'Ти корисний асистент, що відповідає стисло на основі перевірених фактів.',
+            ),
+          ),
+          onChanged: (v) => profile['system'] = v,
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr('Local tools (optional)', 'Локальні інструменти (опційно)'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            FilledButton.tonalIcon(
+              key: const ValueKey('guided-add-tool'),
+              onPressed: () async {
+                final toolName = await editText(
+                  context,
+                  tr('Add tool', 'Додати інструмент'),
+                  'lookup_item',
+                  label: tr(
+                    'Tool name (snake_case)',
+                    'Назва інструменту (snake_case)',
+                  ),
+                );
+                if (toolName == null || !mounted) return;
+                final id = _sanitizeId(toolName, 'tool_${tools.length + 1}');
+                if (tools.containsKey(id)) return;
+                _set(() {
+                  tools[id] = {
+                    'input': {
+                      'type': 'object',
+                      'properties': <String, dynamic>{},
+                      'required': <String>[],
+                      'additionalProperties': false,
+                    },
+                    'grounded_args': <String>[],
+                  };
+                });
+              },
+              icon: const Icon(Icons.add, size: 17),
+              label: Text(tr('Add tool', 'Додати інструмент')),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (tools.isEmpty)
+          Text(
+            tr(
+              'No tools yet. Add one if your model calls functions (e.g. Qwen ReAct / tool-calling SFT).',
+              'Інструментів ще немає. Додайте інструмент для навчання виклику функцій (ReAct).',
+            ),
+            style: const TextStyle(color: muted, fontSize: 12),
+          )
+        else
+          for (final entry in tools.entries)
+            _guidedToolCard(entry.key, entry.value as Json),
+      ],
+    );
+  }
+
+  Widget _guidedToolCard(String name, Json tool) {
+    final props = (tool['input'] as Json?)?['properties'] as Json? ?? {};
+    final argsList = props.keys.toList();
+    return Container(
+      key: ValueKey('g-tool-$name-$_revision'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ink,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.build_outlined, size: 16, color: mint),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: tr('Remove tool', 'Видалити інструмент'),
+                icon: const Icon(Icons.delete_outline, size: 18, color: muted),
+                onPressed: () =>
+                    _set(() => (_pack['tools'] as Json).remove(name)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: argsList.join(', '),
+            decoration: InputDecoration(
+              labelText: tr(
+                'Argument names (comma-separated)',
+                'Назви аргументів (через кому)',
+              ),
+              hintText: 'order_id, customer_id',
+            ),
+            onChanged: (v) {
+              final args = v
+                  .split(',')
+                  .map((s) => s.trim())
+                  .where((s) => s.isNotEmpty)
+                  .map((s) => _sanitizeId(s, 'arg'))
+                  .toSet()
+                  .toList();
+              tool['input'] = {
+                'type': 'object',
+                'properties': {
+                  for (final arg in args) arg: {'type': 'string'},
+                },
+                'required': args,
+                'additionalProperties': false,
+              };
+              tool['grounded_args'] = args;
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Step 2: Variables (Slots) ---
+  Widget _guidedStep2() {
+    final slots = _pack['slots'] as Json;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr('2. Variables (Slots)', '2. Змінні (Слоти)'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            FilledButton.tonalIcon(
+              key: const ValueKey('guided-add-var'),
+              onPressed: () async {
+                final raw = await editText(
+                  context,
+                  tr('Add variable', 'Додати змінну'),
+                  'topic',
+                  label: tr(
+                    'Variable name (snake_case)',
+                    'Назва змінної (snake_case)',
+                  ),
+                );
+                if (raw == null || !mounted) return;
+                final id = _sanitizeId(raw, 'var_${slots.length + 1}');
+                if (slots.containsKey(id)) return;
+                _set(() {
+                  slots[id] = {
+                    'type': 'string',
+                    'choices': ['alpha', 'beta', 'gamma'],
+                  };
+                });
+              },
+              icon: const Icon(Icons.add, size: 17),
+              label: Text(tr('Add variable', 'Додати змінну')),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'Define variables you can drop into requests and answers as {variable_name}.',
+            'Визначте змінні, які можна вставляти у запити й відповіді як {назва_змінної}.',
+          ),
+          style: const TextStyle(color: muted, fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        if (slots.isEmpty)
+          InfoNote(
+            tr(
+              'Add at least one variable (e.g. a list of topics, a number range, or an ID code).',
+              'Додайте хоча б одну змінну (список значень, діапазон чисел або ID-код).',
+            ),
+          )
+        else
+          for (final entry in slots.entries)
+            _guidedSlotCard(entry.key, entry.value as Json),
+      ],
+    );
+  }
+
+  Widget _guidedSlotCard(String name, Json slot) {
+    final kind = slot.containsKey('choices')
+        ? 'choices'
+        : slot.containsKey('integer')
+        ? 'integer'
+        : slot.containsKey('identifier')
+        ? 'identifier'
+        : 'advanced';
+
+    return Container(
+      key: ValueKey('g-slot-$name-$kind-$_revision'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ink,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: mint.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '{$name}',
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    color: mint,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: kind == 'advanced'
+                    ? Text(
+                        tr(
+                          'Advanced slot · edit in Expert tabs',
+                          'Розширений слот · редагуйте в Expert',
+                        ),
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      )
+                    : DropdownButtonFormField<String>(
+                        initialValue: kind,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: tr('Variable type', 'Тип змінної'),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'choices',
+                            child: Text(tr('List of values', 'Список значень')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'integer',
+                            child: Text(
+                              tr(
+                                'Number range (min–max)',
+                                'Діапазон чисел (min–max)',
+                              ),
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'identifier',
+                            child: Text(
+                              tr(
+                                'ID code (prefix + length)',
+                                'ID-код (префікс + довжина)',
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null || v == kind) return;
+                          _set(() {
+                            for (final k in [
+                              'choices',
+                              'weights',
+                              'integer',
+                              'identifier',
+                              'value',
+                              'derive',
+                            ]) {
+                              slot.remove(k);
+                            }
+                            if (v == 'choices') {
+                              slot['type'] = 'string';
+                              slot['choices'] = ['option_a', 'option_b'];
+                            } else if (v == 'integer') {
+                              slot['type'] = 'integer';
+                              slot['integer'] = {'min': 1, 'max': 100};
+                            } else {
+                              slot['type'] = 'string';
+                              slot['identifier'] = {
+                                'prefix': 'ID-',
+                                'length': 6,
+                              };
+                            }
+                          });
+                        },
+                      ),
+              ),
+              IconButton(
+                tooltip: tr('Remove variable', 'Видалити змінну'),
+                icon: const Icon(Icons.delete_outline, size: 18, color: muted),
+                onPressed: () =>
+                    _set(() => (_pack['slots'] as Json).remove(name)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (kind == 'choices')
+            TextFormField(
+              initialValue: ((slot['choices'] as List?) ?? const [])
+                  .map((e) => '$e')
+                  .join('\n'),
+              minLines: 2,
+              maxLines: 6,
+              decoration: InputDecoration(
+                labelText: tr(
+                  'Values (one per line)',
+                  'Значення (по одному на рядок)',
+                ),
+                hintText: 'billing\nshipping\nreturns',
+              ),
+              onChanged: (v) {
+                final items = v
+                    .split('\n')
+                    .map((s) => s.trim())
+                    .where((s) => s.isNotEmpty)
+                    .toSet()
+                    .toList();
+                if (items.isNotEmpty) {
+                  slot['type'] = 'string';
+                  slot['choices'] = items;
+                }
+              },
+            )
+          else if (kind == 'integer')
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: '${(slot['integer'] as Json)['min'] ?? 1}',
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: tr('Min', 'Мін')),
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (n != null) (slot['integer'] as Json)['min'] = n;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    initialValue: '${(slot['integer'] as Json)['max'] ?? 100}',
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: tr('Max', 'Макс')),
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (n != null) (slot['integer'] as Json)['max'] = n;
+                    },
+                  ),
+                ),
+              ],
+            )
+          else if (kind == 'identifier')
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    initialValue:
+                        '${(slot['identifier'] as Json)['prefix'] ?? ''}',
+                    decoration: InputDecoration(
+                      labelText: tr('Prefix', 'Префікс'),
+                      hintText: 'ORD-',
+                    ),
+                    onChanged: (v) =>
+                        (slot['identifier'] as Json)['prefix'] = v,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    initialValue:
+                        '${(slot['identifier'] as Json)['length'] ?? 6}',
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: tr('Length', 'Довжина'),
+                    ),
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (n != null && n >= 1 && n <= 32) {
+                        (slot['identifier'] as Json)['length'] = n;
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  // --- Step 3: Conversation Flows + Inline Live Sample Preview ---
+  void _addGuidedFlow() {
+    final paths = _pack['paths'] as List;
+    final idx = paths.length + 1;
+    final nonConst = _nonConstantSlots;
+    final firstVar = nonConst.isNotEmpty ? nonConst.first : null;
+    final reqText = firstVar != null
+        ? '[Help me with | Check] {$firstVar}'
+        : 'Hello, can you help?';
+    final ansText = firstVar != null
+        ? 'Here are the details for {$firstVar}.'
+        : 'Certainly, I can help with that.';
+    final reqFacts = <String, dynamic>{
+      ?firstVar: {'slot': firstVar},
+    };
+    final visibleFacts = reqFacts.keys.toSet();
+    final isDpo = (_pack['profile'] as Json?)?['kind'] == 'dpo';
+    final terminalStep = <String, dynamic>{
+      'id': 'finish',
+      'target': {
+        'final_answer': parseTemplateSyntax(
+          ansText,
+          knownSlots: _slotNames,
+          knownFacts: visibleFacts,
+          knownRules: _ruleNames,
+          preferFacts: true,
+        ),
+      },
+      if (isDpo) 'rejected': 'I cannot help with that request.',
+      'terminal': true,
+    };
+    _set(() {
+      paths.add({
+        'id': 'flow_$idx',
+        'family': 'flow_$idx',
+        'bucket': 'general',
+        'family_key': firstVar != null ? [firstVar] : <String>[],
+        'request': parseTemplateSyntax(
+          reqText,
+          knownSlots: _slotNames,
+          knownRules: _ruleNames,
+        ),
+        'request_facts': reqFacts,
+        'memory': <String, dynamic>{},
+        'initial': <String, dynamic>{},
+        'steps': [terminalStep],
+      });
+    }, resetFlowCtrls: true);
+  }
+
+  Widget _guidedStep3() {
+    final paths = _pack['paths'] as List;
+    final slotNames = _slotNames.toList();
+    final isDpo = (_pack['profile'] as Json?)?['kind'] == 'dpo';
+    final tools = (_pack['tools'] as Json).keys.toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              tr(
+                '3. Conversation Flows & Live Test',
+                '3. Сценарії діалогу та тест',
+              ),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const ValueKey('guided-add-flow'),
+                  onPressed: _addGuidedFlow,
+                  icon: const Icon(Icons.add, size: 17),
+                  label: Text(tr('Add flow', 'Додати сценарій')),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('guided-test-sample'),
+                  onPressed:
+                      !widget.connected || _testingSample || paths.isEmpty
+                      ? null
+                      : _testOneSample,
+                  icon: _testingSample
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.play_arrow, size: 17),
+                  label: Text(tr('Test 1 sample', 'Тест 1 запису')),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'Write plain text with {variable} placeholders and [option 1 | option 2] phrasings. Click a variable chip to insert it.',
+            'Пишіть звичайний текст із {змінними} та варіантами [варіант 1 | варіант 2]. Натисніть на чіп змінної, щоб вставити її.',
+          ),
+          style: const TextStyle(color: muted, fontSize: 12),
+        ),
+        if (slotNames.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                tr('Insert:', 'Вставити:'),
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
+              for (final s in slotNames)
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(
+                    '{$s}',
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: mint,
+                    ),
+                  ),
+                  onPressed: () => _insertVariableChip(s),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (paths.isEmpty)
+          InfoNote(
+            tr(
+              'No conversation flows yet. Click “Add flow” to author a request and assistant answer.',
+              'Сценаріїв ще немає. Натисніть «Додати сценарій», щоб створити запит і відповідь.',
+            ),
+          )
+        else
+          for (int i = 0; i < paths.length; i++)
+            _guidedFlowCard(i, paths[i] as Json, isDpo: isDpo, tools: tools),
+        if (_sampleError != null) ...[
+          const SizedBox(height: 10),
+          InfoNote(_sampleError!, warning: true),
+        ],
+        if (_sampleRow != null) ...[
+          const SizedBox(height: 12),
+          _inlineSampleCard(_sampleRow!),
+        ],
+      ],
+    );
+  }
+
+  Widget _guidedFlowCard(
+    int index,
+    Json path, {
+    required bool isDpo,
+    required List<String> tools,
+  }) {
+    final steps = path['steps'] as List;
+    if (steps.isEmpty) {
+      steps.add({
+        'id': 'finish',
+        'target': {'final_answer': ''},
+        'terminal': true,
+      });
+    }
+    final hasToolStep =
+        steps.length >= 2 &&
+        steps.first is Json &&
+        (steps.first['target'] as Json?)?.containsKey('tool') == true;
+    final toolStep = hasToolStep ? steps.first as Json : null;
+    final terminalStep = steps.last as Json;
+    final terminalTarget =
+        (terminalStep['target'] as Json?) ??
+        (terminalStep['target'] = {'final_answer': ''});
+    final answerKey = terminalTarget.containsKey('clarification')
+        ? 'clarification'
+        : 'final_answer';
+
+    final reqFormatted = formatTemplateSyntax(path['request']);
+    final ansFormatted = formatTemplateSyntax(terminalTarget[answerKey]);
+    final rejFormatted = terminalStep.containsKey('rejected')
+        ? formatTemplateSyntax(terminalStep['rejected'])
+        : '';
+    final obsFormatted = toolStep != null
+        ? formatTemplateSyntax(toolStep['observation'])
+        : '';
+
+    final reqCtrl = _flowCtrl('p${index}_req', reqFormatted ?? '');
+    final obsCtrl = _flowCtrl('p${index}_obs', obsFormatted ?? '');
+    final ansCtrl = _flowCtrl('p${index}_ans', ansFormatted ?? '');
+    final rejCtrl = _flowCtrl('p${index}_rej', rejFormatted ?? '');
+
+    Set<String> currentVisibleFacts() {
+      final facts = <String>{
+        ...((path['request_facts'] as Json?)?.keys ?? const <String>[]),
+        ...((path['memory'] as Json?)?.keys ?? const <String>[]),
+        if (toolStep != null)
+          ...((toolStep['reveal'] as Json?)?.keys ?? const <String>[]),
+      };
+      return facts;
+    }
+
+    void syncRequest(String text) {
+      path['request'] = parseTemplateSyntax(
+        text,
+        knownSlots: _slotNames,
+        knownRules: _ruleNames,
+      );
+      _syncPathGrounding(path, text);
+      // Re-sync tool args and answer so newly revealed request_facts bind cleanly.
+      final visible = currentVisibleFacts();
+      if (ansFormatted != null) {
+        terminalTarget[answerKey] = parseTemplateSyntax(
+          ansCtrl.text,
+          knownSlots: _slotNames,
+          knownFacts: visible,
+          knownRules: _ruleNames,
+          preferFacts: true,
+        );
+      }
+      if (isDpo && rejCtrl.text.isNotEmpty) {
+        terminalStep['rejected'] = parseTemplateSyntax(
+          rejCtrl.text,
+          knownSlots: _slotNames,
+          knownFacts: visible,
+          knownRules: _ruleNames,
+          preferFacts: true,
+        );
+      }
+    }
+
+    void syncObservation(String text) {
+      if (toolStep == null) return;
+      final reqFacts =
+          ((path['request_facts'] as Json?)?.keys ?? const <String>[]).toSet();
+      toolStep['observation'] = parseTemplateSyntax(
+        text,
+        knownSlots: _slotNames,
+        knownFacts: reqFacts,
+        knownRules: _ruleNames,
+      );
+      final reveal =
+          (toolStep['reveal'] as Json?) ??
+          (toolStep['reveal'] = <String, dynamic>{});
+      for (final v in extractTemplateVars(text)) {
+        if (_slotNames.contains(v) && !reqFacts.contains(v)) {
+          reveal[v] = {'slot': v};
+        }
+      }
+    }
+
+    void syncAnswer(String text) {
+      final visible = currentVisibleFacts();
+      terminalTarget[answerKey] = parseTemplateSyntax(
+        text,
+        knownSlots: _slotNames,
+        knownFacts: visible,
+        knownRules: _ruleNames,
+        preferFacts: true,
+      );
+    }
+
+    void syncRejected(String text) {
+      if (text.trim().isEmpty) {
+        terminalStep.remove('rejected');
+      } else {
+        final visible = currentVisibleFacts();
+        terminalStep['rejected'] = parseTemplateSyntax(
+          text,
+          knownSlots: _slotNames,
+          knownFacts: visible,
+          knownRules: _ruleNames,
+          preferFacts: true,
+        );
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ink,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: stroke),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.forum_outlined, size: 16, color: mint),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${path['id']} · ${path['bucket'] ?? 'general'}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              if (widget.connected && widget.llmConfigured)
+                TextButton.icon(
+                  onPressed: _expanding
+                      ? null
+                      : () => _expandFieldPhrasings(reqCtrl, syncRequest),
+                  icon: const Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 15,
+                    color: mint,
+                  ),
+                  label: Text(
+                    _expanding
+                        ? tr('Expanding…', 'Розширення…')
+                        : tr('Expand phrasings', 'Варіанти фраз'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              IconButton(
+                tooltip: tr('Remove flow', 'Видалити сценарій'),
+                icon: const Icon(Icons.delete_outline, size: 18, color: muted),
+                onPressed: () => _set(
+                  () => (_pack['paths'] as List).removeAt(index),
+                  resetFlowCtrls: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (reqFormatted == null)
+            InfoNote(
+              tr(
+                'This request uses advanced AST rules. Switch to Expert tabs to edit it.',
+                'Цей запит використовує складні AST-правила. Редагуйте у вкладках Expert.',
+              ),
+            )
+          else
+            TextField(
+              key: ValueKey('flow-$index-request'),
+              controller: reqCtrl,
+              minLines: 2,
+              maxLines: 4,
+              decoration: InputDecoration(
+                labelText: tr('User request', 'Запит користувача'),
+                hintText: tr(
+                  'e.g. [Check | Look up] status for {order_id}',
+                  'напр. [Перевір | Підкажи] статус для {order_id}',
+                ),
+              ),
+              onTap: () {
+                _activeFlowFieldKey = 'p${index}_req';
+                _activeFlowSync = syncRequest;
+              },
+              onChanged: (v) {
+                _activeFlowFieldKey = 'p${index}_req';
+                _activeFlowSync = syncRequest;
+                syncRequest(v);
+              },
+            ),
+          if (tools.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(
+                tr(
+                  'Include tool call + observation',
+                  'Додати виклик інструменту + відповідь',
+                ),
+                style: const TextStyle(fontSize: 13),
+              ),
+              value: hasToolStep,
+              onChanged: (enabled) => _set(() {
+                if (enabled && !hasToolStep) {
+                  final firstTool = tools.first;
+                  final toolDef = (_pack['tools'] as Json)[firstTool] as Json?;
+                  final toolArgs =
+                      ((toolDef?['input'] as Json?)?['properties'] as Json?)
+                          ?.keys
+                          .toList() ??
+                      const <String>[];
+                  final visible = currentVisibleFacts();
+                  steps.insert(0, {
+                    'id': 'call_$firstTool',
+                    'target': {
+                      'tool': firstTool,
+                      'args': {
+                        'object': {
+                          for (final arg in toolArgs)
+                            arg: visible.contains(arg)
+                                ? {'fact': arg}
+                                : _slotNames.contains(arg)
+                                ? {'slot': arg}
+                                : '',
+                        },
+                      },
+                    },
+                    'observation': 'OK',
+                    'reveal': <String, dynamic>{},
+                    'effects': <String, dynamic>{},
+                    'terminal': false,
+                  });
+                } else if (!enabled && hasToolStep) {
+                  steps.removeAt(0);
+                }
+              }, resetFlowCtrls: true),
+            ),
+            if (toolStep != null) ...[
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: tools.contains(toolStep['target']['tool'])
+                    ? toolStep['target']['tool'] as String
+                    : tools.first,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: tr('Tool to call', 'Інструмент для виклику'),
+                ),
+                items: [
+                  for (final t in tools)
+                    DropdownMenuItem(value: t, child: Text(t)),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  final toolDef = (_pack['tools'] as Json)[v] as Json?;
+                  final toolArgs =
+                      ((toolDef?['input'] as Json?)?['properties'] as Json?)
+                          ?.keys
+                          .toList() ??
+                      const <String>[];
+                  final visible = currentVisibleFacts();
+                  _set(() {
+                    toolStep['target']['tool'] = v;
+                    toolStep['target']['args'] = {
+                      'object': {
+                        for (final arg in toolArgs)
+                          arg: visible.contains(arg)
+                              ? {'fact': arg}
+                              : _slotNames.contains(arg)
+                              ? {'slot': arg}
+                              : '',
+                      },
+                    };
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: ValueKey('flow-$index-obs'),
+                controller: obsCtrl,
+                minLines: 1,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: tr('Tool observation', 'Відповідь інструменту'),
+                  hintText: tr(
+                    'Result returned by the tool (can include {variable})',
+                    'Результат інструменту (можна додати {змінну})',
+                  ),
+                ),
+                onTap: () {
+                  _activeFlowFieldKey = 'p${index}_obs';
+                  _activeFlowSync = syncObservation;
+                },
+                onChanged: (v) {
+                  _activeFlowFieldKey = 'p${index}_obs';
+                  _activeFlowSync = syncObservation;
+                  syncObservation(v);
+                },
+              ),
+            ],
+          ],
+          const SizedBox(height: 10),
+          if (ansFormatted == null)
+            InfoNote(
+              tr(
+                'This answer uses advanced AST rules. Switch to Expert tabs to edit it.',
+                'Ця відповідь використовує складні AST-правила. Редагуйте у вкладках Expert.',
+              ),
+            )
+          else
+            TextField(
+              key: ValueKey('flow-$index-answer'),
+              controller: ansCtrl,
+              minLines: 2,
+              maxLines: 5,
+              decoration: InputDecoration(
+                labelText: isDpo
+                    ? tr(
+                        'Chosen assistant answer',
+                        'Обрана (chosen) відповідь асистента',
+                      )
+                    : tr('Assistant answer', 'Відповідь асистента'),
+              ),
+              onTap: () {
+                _activeFlowFieldKey = 'p${index}_ans';
+                _activeFlowSync = syncAnswer;
+              },
+              onChanged: (v) {
+                _activeFlowFieldKey = 'p${index}_ans';
+                _activeFlowSync = syncAnswer;
+                syncAnswer(v);
+              },
+            ),
+          if (isDpo) ...[
+            const SizedBox(height: 10),
+            TextField(
+              key: ValueKey('flow-$index-rejected'),
+              controller: rejCtrl,
+              minLines: 2,
+              maxLines: 4,
+              decoration: InputDecoration(
+                labelText: tr(
+                  'DPO Rejected answer',
+                  'Відхилена (rejected) відповідь для DPO',
+                ),
+                hintText: tr(
+                  'Less helpful or ungrounded answer for preference contrast',
+                  'Менш якісна відповідь для контрасту DPO',
+                ),
+              ),
+              onTap: () {
+                _activeFlowFieldKey = 'p${index}_rej';
+                _activeFlowSync = syncRejected;
+              },
+              onChanged: (v) {
+                _activeFlowFieldKey = 'p${index}_rej';
+                _activeFlowSync = syncRejected;
+                syncRejected(v);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _inlineSampleCard(Json row) {
+    final target = row['target'] as Json?;
+    final answer =
+        target?['final_answer'] ??
+        target?['clarification'] ??
+        row['chosen'] ??
+        row['completion'] ??
+        '';
+    final rejected = row['rejected'];
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: mint.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: mint.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline, size: 16, color: mint),
+              const SizedBox(width: 6),
+              Text(
+                tr('Live sample preview', 'Живий приклад запису'),
+                style: const TextStyle(
+                  color: mint,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (row['request'] is String)
+            SelectableText(
+              'User: ${row['request']}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          const SizedBox(height: 4),
+          SelectableText(
+            'Assistant: $answer',
+            style: const TextStyle(fontSize: 12, color: mint),
+          ),
+          if (rejected != null && '$rejected'.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SelectableText(
+              'Rejected: $rejected',
+              style: const TextStyle(fontSize: 12, color: Colors.amber),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Expert 5-Tab Builders (preserved with full power)
+  // ---------------------------------------------------------------------------
 
   Future<void> _named(String key, Object value) async {
     final name = await editText(
@@ -755,9 +2210,6 @@ class _RulePackEditorState extends State<RulePackEditor> {
           ),
         ],
         _issues('profile'),
-        const InfoNote(
-          'Tool schemas are local snapshots supplied by you. This app does not discover a live MCP contract or execute these tools.',
-        ),
         const SizedBox(height: 14),
         for (final entry in tools.entries)
           ListTile(
@@ -811,10 +2263,6 @@ class _RulePackEditorState extends State<RulePackEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const InfoNote(
-          'Typed semantic inputs drive every related field. Derived slots use safe expressions. Names and grammatical forms must be authored; no vocabulary is built in.',
-        ),
-        const SizedBox(height: 14),
         OutlinedButton(
           onPressed: () => _run(() async {
             final value = await editJson(
@@ -989,10 +2437,6 @@ class _RulePackEditorState extends State<RulePackEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const InfoNote(
-          'Compose literals, typed slots and references. Alternatives and optional parts vary wording without inventing a target. Full conditional/transform expressions remain available in expert JSON.',
-        ),
-        const SizedBox(height: 14),
         for (final name in rules.keys) ...[
           _expr(rules, name, 'Rule: $name'),
           _issues('rules.$name'),
@@ -1011,10 +2455,6 @@ class _RulePackEditorState extends State<RulePackEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const InfoNote(
-          'A bounded path runs from request to a final answer or clarification. Related paths share a family and semantic keys. Hidden state is not visible evidence.',
-        ),
-        const SizedBox(height: 14),
         for (int i = 0; i < paths.length; i++)
           ExpansionTile(
             key: ValueKey('path-$i'),
@@ -1210,6 +2650,9 @@ class _RulePackEditorState extends State<RulePackEditor> {
             ),
           ] else
             _expr(target, outcome, 'Grounded $outcome'),
+          if (step['terminal'] == true &&
+              (_pack['profile'] as Json?)?['kind'] == 'dpo')
+            _expr(step, 'rejected', 'DPO rejected answer'),
           _expr(
             step,
             'thought',
@@ -1300,163 +2743,237 @@ class _RulePackEditorState extends State<RulePackEditor> {
               _set(() => quality['list_positions'] = v ? 'all' : 'report'),
         ),
         _issues('quality'),
-        const SizedBox(height: 12),
-        const InfoNote(
-          'Exact tokenizer checks, manual linguistic review and LoRA evaluation are separate. No local tokenizer means token budgets are not_checked, never a fabricated pass.',
-        ),
       ],
     );
   }
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: 1000,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: screen.width < 600 ? 12 : 28,
+        vertical: 16,
       ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                const Icon(Icons.account_tree_outlined, color: mint),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Author your rule pack',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: _checking ? null : () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-                IconButton(
-                  tooltip: 'Undo pack edit',
-                  onPressed: _undo.isEmpty || _expert
-                      ? null
-                      : () => _history(false),
-                  icon: const Icon(Icons.undo),
-                ),
-                IconButton(
-                  tooltip: 'Redo pack edit',
-                  onPressed: _redo.isEmpty || _expert
-                      ? null
-                      : () => _history(true),
-                  icon: const Icon(Icons.redo),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (int index = 0; index < tabs.length; index++)
-                  ChoiceChip(
-                    label: Text(tabs[index]),
-                    selected: !_expert && _tab == index,
-                    onSelected: _expert
-                        ? null
-                        : (_) => setState(() => _tab = index),
-                  ),
-                FilterChip(
-                  label: const Text('Expert JSON'),
-                  selected: _expert,
-                  onSelected: (v) {
-                    try {
-                      if (v) {
-                        _json.text = prettyJson.convert(_pack);
-                      } else {
-                        final value = jsonDecode(_json.text);
-                        if (value is! Json) {
-                          throw const FormatException(
-                            'Expected a pack object.',
-                          );
-                        }
-                        _pack = _shape(value);
-                      }
-                      _set(() => _expert = v);
-                    } catch (e) {
-                      setState(() => _error = '$e');
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _expert
-                ? Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: TextField(
-                      controller: _json,
-                      expands: true,
-                      minLines: null,
-                      maxLines: null,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Versioned rule pack · JSON',
-                      ),
-                    ),
-                  )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: switch (_tab) {
-                      0 => _contract(),
-                      1 => _slots(),
-                      2 => _grammar(),
-                      3 => _paths(),
-                      _ => _quality(),
-                    },
-                  ),
-          ),
-          if (_error != null)
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(980, screen.width - 24),
+          maxHeight: screen.height * 0.92,
+        ),
+        child: Column(
+          children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: InfoNote(_error!, warning: true),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text(
-                  'Authored rules, no model calls.',
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
-                TextButton(
-                  onPressed: _checking ? null : () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: _checking ? null : () => _run(_save),
-                  child: Text(
-                    _checking
-                        ? 'Validating…'
-                        : widget.connected
-                        ? 'Validate & apply'
-                        : 'Apply draft',
+              padding: const EdgeInsets.fromLTRB(18, 14, 12, 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_tree_outlined, color: mint),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr(
+                        'LoRA Rule Pack Builder',
+                        'Конструктор LoRA-сценаріїв',
+                      ),
+                      style: Theme.of(context).textTheme.titleLarge,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-              ],
+                  IconButton(
+                    tooltip: tr('Undo pack edit', 'Скасувати'),
+                    onPressed:
+                        _undo.isEmpty || _view == _RulePackView.expertJson
+                        ? null
+                        : () => _history(false),
+                    icon: const Icon(Icons.undo, size: 19),
+                  ),
+                  IconButton(
+                    tooltip: tr('Redo pack edit', 'Повторити'),
+                    onPressed:
+                        _redo.isEmpty || _view == _RulePackView.expertJson
+                        ? null
+                        : () => _history(true),
+                    icon: const Icon(Icons.redo, size: 19),
+                  ),
+                  IconButton(
+                    tooltip: tr('Close', 'Закрити'),
+                    onPressed: _checking ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (_view == _RulePackView.guided)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final (i, label) in [
+                          (0, tr('1. Format & Tools', '1. Формат')),
+                          (1, tr('2. Variables', '2. Змінні')),
+                          (2, tr('3. Flows & Test', '3. Сценарії')),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _guidedStep == i,
+                            onSelected: (_) => setState(() => _guidedStep = i),
+                          ),
+                      ],
+                    )
+                  else if (_view == _RulePackView.expertTabs)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (int index = 0; index < tabs.length; index++)
+                          ChoiceChip(
+                            label: Text(tabs[index]),
+                            selected: _tab == index,
+                            onSelected: (_) => setState(() => _tab = index),
+                          ),
+                      ],
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: Text(tr('Guided', 'Майстер')),
+                        selected: _view == _RulePackView.guided,
+                        onSelected: (_) => _switchView(_RulePackView.guided),
+                      ),
+                      ChoiceChip(
+                        label: Text(tr('Expert 5-tab', 'Експерт')),
+                        selected: _view == _RulePackView.expertTabs,
+                        onSelected: (_) =>
+                            _switchView(_RulePackView.expertTabs),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Expert JSON'),
+                        selected: _view == _RulePackView.expertJson,
+                        onSelected: (_) =>
+                            _switchView(_RulePackView.expertJson),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: _view == _RulePackView.expertJson
+                  ? Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: TextField(
+                        controller: _json,
+                        expands: true,
+                        minLines: null,
+                        maxLines: null,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Versioned rule pack · JSON',
+                        ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: _view == _RulePackView.guided
+                          ? switch (_guidedStep) {
+                              0 => _guidedStep1(),
+                              1 => _guidedStep2(),
+                              _ => _guidedStep3(),
+                            }
+                          : switch (_tab) {
+                              0 => _contract(),
+                              1 => _slots(),
+                              2 => _grammar(),
+                              3 => _paths(),
+                              _ => _quality(),
+                            },
+                    ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 6,
+                ),
+                child: InfoNote(_error!, warning: true),
+              ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (_view == _RulePackView.guided)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        if (_guidedStep > 0)
+                          OutlinedButton(
+                            onPressed: () => setState(() => _guidedStep--),
+                            child: Text(tr('Back', 'Назад')),
+                          ),
+                        if (_guidedStep < 2)
+                          FilledButton.tonal(
+                            onPressed: () => setState(() => _guidedStep++),
+                            child: Text(tr('Next step', 'Далі')),
+                          ),
+                      ],
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: _checking
+                            ? null
+                            : () => Navigator.pop(context),
+                        child: Text(tr('Cancel', 'Скасувати')),
+                      ),
+                      FilledButton(
+                        onPressed: _checking ? null : () => _run(_save),
+                        child: Text(
+                          _checking
+                              ? tr('Validating…', 'Перевірка…')
+                              : widget.connected
+                              ? tr(
+                                  'Validate & apply',
+                                  'Перевірити і застосувати',
+                                )
+                              : tr('Apply draft', 'Застосувати чернетку'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Guided building blocks plus lossless expert editing for advanced expression nodes.
@@ -1887,11 +3404,11 @@ class ScenarioPreview extends StatelessWidget {
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: Text(
-            '${row['bucket']} · ${row['outcome']} · step ${(row['provenance']['step'] as int) + 1}/${row['provenance']['steps']}',
+            '${row['bucket'] ?? 'sample'} · ${row['outcome'] ?? ''}${row['provenance'] is Map && (row['provenance'] as Map)['step'] is int ? ' · step ${(row['provenance']['step'] as int) + 1}/${row['provenance']['steps']}' : ''}',
             style: const TextStyle(fontSize: 13),
           ),
           subtitle: Text(
-            '${row['family_id']} · ${row['split']}',
+            '${row['family_id'] ?? ''} · ${row['split'] ?? ''}',
             style: const TextStyle(color: muted, fontSize: 11),
           ),
           children: [
@@ -1956,48 +3473,14 @@ class ScenarioPreview extends StatelessWidget {
                   icon: Icons.check_circle_outline,
                 ),
             ],
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text(
-                'Provenance & rendered payload',
-                style: TextStyle(fontSize: 12, color: muted),
+            if (row['rejected'] is String &&
+                (row['rejected'] as String).isNotEmpty)
+              _bubble(
+                'Rejected (DPO)',
+                row['rejected'] as String,
+                accent: Colors.amber,
+                icon: Icons.thumb_down_outlined,
               ),
-              children: [
-                for (final entry in {
-                  'Visible facts': row['facts'],
-                  'Fact origins': row['provenance']['fact_origins'],
-                  'Argument grounding': row['provenance']['grounding'],
-                  'State transition': {
-                    'before': row['provenance']['state_before'],
-                    'after': row['provenance']['state_after'],
-                  },
-                  'Full prompt': row[fieldNames['prompt'] ?? 'prompt'],
-                  'Completion': row[fieldNames['completion'] ?? 'completion'],
-                }.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          entry.key,
-                          style: const TextStyle(color: mint, fontSize: 12),
-                        ),
-                        const SizedBox(height: 4),
-                        SelectableText(
-                          entry.value is String
-                              ? entry.value as String
-                              : prettyJson.convert(entry.value),
-                          style: const TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
           ],
         ),
     ],

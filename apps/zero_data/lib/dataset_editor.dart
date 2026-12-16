@@ -23,9 +23,43 @@ class OutputPicker extends StatelessWidget {
 
   static const _popularIds = ['csv', 'jsonl', 'parquet', 'sql', 'bson'];
 
+  bool _hasScenarioTables(Json cfg) => (cfg['tables'] as List? ?? const []).any(
+    (t) => t is Map && t['scenario'] != null,
+  );
+
   void _format(String value) {
     final next = cloneJson(config)..['format'] = value;
     if (value == 'sql' || value == 'sqlite') next.remove('splits');
+    if (value == 'custom_text' &&
+        (next['custom_template'] as String? ?? '').trim().isEmpty) {
+      String firstField = 'id';
+      final tables = next['tables'] as List? ?? const [];
+      if (tables.isNotEmpty && tables.first is Map) {
+        final fields = (tables.first as Map)['fields'] as List? ?? const [];
+        if (fields.isNotEmpty &&
+            fields.first is Map &&
+            (fields.first as Map)['name'] is String) {
+          firstField = (fields.first as Map)['name'] as String;
+        }
+      }
+      next['custom_template'] = '{$firstField}';
+    }
+    // Backend enforces quality.strict only for JSONL scenario audits.
+    // Auto-toggle strict when switching formats so Preview/Benchmark/Generate never fail.
+    if (_hasScenarioTables(next) && next['rule_packs'] is Map) {
+      final packs = next['rule_packs'] as Map;
+      for (final table in (next['tables'] as List? ?? const [])) {
+        if (table is Map && table['scenario'] is Map) {
+          final packName = (table['scenario'] as Map)['pack'];
+          final pack = packs[packName];
+          if (pack is Map) {
+            final quality =
+                pack.putIfAbsent('quality', () => <String, dynamic>{}) as Map;
+            quality['strict'] = value == 'jsonl';
+          }
+        }
+      }
+    }
     onChanged(next);
   }
 
@@ -83,24 +117,45 @@ class OutputPicker extends StatelessWidget {
                     for (final f in otherFormats)
                       PopupMenuItem(
                         value: f.id,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              '${f.label} · ${f.category}',
-                              style: TextStyle(
-                                fontWeight: f.id == format
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: f.id == format ? mint : null,
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  f.label,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: f.id == format
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: f.id == format ? mint : null,
+                                  ),
+                                ),
+                                Text(
+                                  f.category,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: muted,
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 3),
                             Text(
                               f.detail,
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: muted,
+                                height: 1.35,
                               ),
                             ),
                           ],
@@ -155,6 +210,16 @@ class OutputPicker extends StatelessWidget {
             ?modeSwitcher,
           ],
         ),
+        if (_hasScenarioTables(config) && format != 'jsonl')
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: InfoNote(
+              tr(
+                'Exporting scenarios as ${fmtInfo.label} (strict JSONL audit is enabled automatically for JSONL).',
+                'Експорт сценаріїв у ${fmtInfo.label} (суворий JSONL-аудит автоматично активний для JSONL).',
+              ),
+            ),
+          ),
         if (format == 'sql')
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -187,8 +252,8 @@ class OutputPicker extends StatelessWidget {
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: config['sql_mode'] as String? ?? 'copy',
-                    decoration: const InputDecoration(
-                      labelText: 'SQL import style',
+                    decoration: InputDecoration(
+                      labelText: tr('SQL import style', 'Стиль імпорту SQL'),
                     ),
                     items: const [
                       DropdownMenuItem(
@@ -233,20 +298,24 @@ class SchemaPanel extends StatefulWidget {
     required this.onChanged,
     this.fieldErrors = const {},
     this.onInPlaceEdit,
+    this.onTableSelected,
   });
   final Json config;
   final ValueChanged<Json> onChanged;
   final Map<String, String> fieldErrors;
   final VoidCallback? onInPlaceEdit;
+  final ValueChanged<int>? onTableSelected;
   @override
   State<SchemaPanel> createState() => _SchemaPanelState();
 }
 
 class _SchemaPanelState extends State<SchemaPanel> {
   int _selected = 0, _tableRevision = 0;
+
   List<Json> get _tables => List<Json>.from(
     (widget.config['tables'] as List).where((t) => t['scenario'] == null),
   );
+
   void _change(void Function(Json) update) {
     final config = cloneJson(widget.config);
     final scenarioTables = (config['tables'] as List)
@@ -266,14 +335,21 @@ class _SchemaPanelState extends State<SchemaPanel> {
   Future<void> _addTable() async {
     final name = await editText(
       context,
-      'Add a table',
+      tr('Add a table', 'Додати таблицю'),
       'table_${_tables.length + 1}',
-      label: 'Table name',
+      label: tr('Table name', 'Назва таблиці'),
     );
     if (name == null || name.isEmpty || !mounted) return;
     if ((widget.config['tables'] as List).any((t) => t['name'] == name)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('That table name is already in use.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'That table name is already in use.',
+              'Така назва таблиці вже використовується.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -283,6 +359,7 @@ class _SchemaPanelState extends State<SchemaPanel> {
       _selected = index;
       _tableRevision++;
     });
+    widget.onTableSelected?.call(index);
   }
 
   Future<void> _editField([int? index, String? initialGenerator]) async {
@@ -309,10 +386,29 @@ class _SchemaPanelState extends State<SchemaPanel> {
     });
   }
 
+  void _duplicateField(int index) {
+    _tableChange((t) {
+      final fields = t['fields'] as List;
+      final existing = {
+        for (final f in fields.whereType<Json>()) '${f['name']}',
+      };
+      final original = cloneJson(fields[index] as Json);
+      final base = '${original['name']}_copy';
+      var candidate = base;
+      var suffix = 2;
+      while (existing.contains(candidate)) {
+        candidate = '${base}_${suffix++}';
+      }
+      original['name'] = candidate;
+      original.remove('primary_key');
+      fields.insert(index + 1, original);
+    });
+  }
+
   Future<void> _rename() async {
     final name = await editText(
       context,
-      'Rename table',
+      tr('Rename table', 'Перейменувати таблицю'),
       _tables[_selected]['name'] as String,
     );
     if (name == null || name.isEmpty || !mounted) return;
@@ -324,6 +420,18 @@ class _SchemaPanelState extends State<SchemaPanel> {
     _change((config) => renameTable(config, _selected, name));
   }
 
+  int _correlationCount(Json table) {
+    final raw = table['correlations'];
+    if (raw is List) return raw.length;
+    if (raw is Json && raw['pairs'] is List) {
+      return (raw['pairs'] as List).length;
+    }
+    if (raw is Json && raw['fields'] is List) {
+      return (raw['fields'] as List).length;
+    }
+    return 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_tables.isEmpty) {
@@ -331,14 +439,15 @@ class _SchemaPanelState extends State<SchemaPanel> {
         child: OutlinedButton.icon(
           onPressed: _addTable,
           icon: const Icon(Icons.add),
-          label: const Text('Add ordinary data table'),
+          label: Text(tr('Add ordinary data table', 'Додати таблицю даних')),
         ),
       );
     }
     if (_selected >= _tables.length) _selected = 0;
-    final table = _tables[_selected],
-        fields = List<Json>.from(_tables[_selected]['fields'] as List);
-    final corrCount = (table['correlations'] as List?)?.length ?? 0;
+    final table = _tables[_selected];
+    final fields = List<Json>.from(table['fields'] as List);
+    final corrCount = _correlationCount(table);
+
     return SectionCard(
       padding: 18,
       child: Column(
@@ -359,21 +468,18 @@ class _SchemaPanelState extends State<SchemaPanel> {
                     ChoiceChip(
                       label: Text(_tables[i]['name'] as String),
                       selected: _selected == i,
-                      onSelected: (_) => setState(() {
-                        _selected = i;
-                        _tableRevision++;
-                      }),
+                      onSelected: (_) {
+                        setState(() {
+                          _selected = i;
+                          _tableRevision++;
+                        });
+                        widget.onTableSelected?.call(i);
+                      },
                     ),
                   IconButton(
                     tooltip: tr('Add table', 'Додати таблицю'),
                     onPressed: _tables.length < 32 ? _addTable : null,
                     icon: const Icon(Icons.add_circle_outline, color: mint),
-                  ),
-                  HelpTip(
-                    tr(
-                      'Define tables, columns and row counts. Click any column to edit its generator.',
-                      'Визначте таблиці, колонки та кількість рядків. Натисніть на колонку для редагування.',
-                    ),
                   ),
                 ],
               ),
@@ -383,16 +489,40 @@ class _SchemaPanelState extends State<SchemaPanel> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SizedBox(
-                    width: 150,
+                    width: 176,
                     child: TextFormField(
                       key: ValueKey('rows-$_tableRevision'),
-                      initialValue: '${table['rows_count']}',
+                      initialValue: '${table['rows_count'] ?? 1000}',
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: tr('Rows', 'Рядків'),
+                        suffixIcon: PopupMenuButton<int>(
+                          key: const ValueKey('rows-presets'),
+                          tooltip: tr('Row count presets', 'Пресети рядків'),
+                          icon: const Icon(
+                            Icons.arrow_drop_down,
+                            size: 20,
+                            color: muted,
+                          ),
+                          onSelected: (n) {
+                            _tableChange((t) => t['rows_count'] = n);
+                            setState(() => _tableRevision++);
+                          },
+                          itemBuilder: (_) => [
+                            for (final n in [1000, 100000, 1000000, 1000000000])
+                              PopupMenuItem(
+                                value: n,
+                                child: Text(
+                                  '${compactNumber(n)}  (${groupedNumber(n)})',
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                       onChanged: (v) {
-                        final parsed = int.tryParse(v.replaceAll(',', '')) ?? v;
+                        final cleaned = v.replaceAll(',', '').trim();
+                        final parsed = int.tryParse(cleaned);
+                        if (parsed == null || parsed < 1) return;
                         final tables = (widget.config['tables'] as List)
                             .where((t) => t['scenario'] == null)
                             .toList();
@@ -403,17 +533,6 @@ class _SchemaPanelState extends State<SchemaPanel> {
                       },
                     ),
                   ),
-                  for (final n in [1000, 100000, 1000000, 1000000000])
-                    ActionChip(
-                      label: Text(
-                        compactNumber(n),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () {
-                        _tableChange((t) => t['rows_count'] = n);
-                        setState(() => _tableRevision++);
-                      },
-                    ),
                   PopupMenuButton<String>(
                     tooltip: tr('Table actions', 'Дії з таблицею'),
                     icon: const Icon(Icons.more_horiz, size: 20),
@@ -423,7 +542,10 @@ class _SchemaPanelState extends State<SchemaPanel> {
                       } else if (action == 'delete' &&
                           await confirm(
                             context,
-                            'Remove this table and its columns?',
+                            tr(
+                              'Remove this table and its columns?',
+                              'Видалити цю таблицю та її колонки?',
+                            ),
                           ) &&
                           mounted) {
                         _change(
@@ -433,6 +555,7 @@ class _SchemaPanelState extends State<SchemaPanel> {
                           _selected = 0;
                           _tableRevision++;
                         });
+                        widget.onTableSelected?.call(0);
                       }
                     },
                     itemBuilder: (_) => [
@@ -451,20 +574,20 @@ class _SchemaPanelState extends State<SchemaPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: ink,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Row(
+            child: Row(
               children: [
                 Expanded(
                   flex: 3,
                   child: Text(
-                    'COLUMN',
-                    style: TextStyle(
+                    tr('COLUMN', 'КОЛОНКА'),
+                    style: const TextStyle(
                       color: muted,
                       fontSize: 10,
                       letterSpacing: 1.2,
@@ -474,15 +597,15 @@ class _SchemaPanelState extends State<SchemaPanel> {
                 Expanded(
                   flex: 5,
                   child: Text(
-                    'HOW VALUES ARE GENERATED',
-                    style: TextStyle(
+                    tr('HOW VALUES ARE GENERATED', 'ЯК ГЕНЕРУЮТЬСЯ ЗНАЧЕННЯ'),
+                    style: const TextStyle(
                       color: muted,
                       fontSize: 10,
                       letterSpacing: 1.2,
                     ),
                   ),
                 ),
-                SizedBox(width: 52),
+                const SizedBox(width: 52),
               ],
             ),
           ),
@@ -519,89 +642,39 @@ class _SchemaPanelState extends State<SchemaPanel> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: fields.length < 128 ? () => _editField() : null,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(tr('Add column', 'Додати колонку')),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: tr('Quick presets', 'Швидкі пресети'),
-                    enabled: fields.length < 128,
-                    onSelected: (gen) => _editField(null, gen),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'text',
-                        child: Text(tr('Text / pattern', 'Текст / патерн')),
-                      ),
-                      PopupMenuItem(
-                        value: 'choice',
-                        child: Text(tr('Categories', 'Категорії')),
-                      ),
-                      PopupMenuItem(
-                        value: 'template',
-                        child: Text(tr('Template', 'Шаблон')),
-                      ),
-                      PopupMenuItem(
-                        value: 'foreign_key',
-                        child: Text(tr('Foreign key', 'Зовнішній ключ')),
-                      ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: stroke),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            tr('Presets', 'Пресети'),
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.arrow_drop_down, size: 18),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+              FilledButton.tonalIcon(
+                key: const ValueKey('add-column'),
+                onPressed: fields.length < 128 ? () => _editField() : null,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(tr('Add column', 'Додати колонку')),
               ),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final numericFields = [
-                    for (final f in fields)
-                      if (generatorInfo(f['generator'] as String).category ==
-                          'Numbers')
-                        f['name'] as String,
-                  ];
-                  final value = await editCorrelations(
-                    context,
-                    table['correlations'] ?? [],
-                    numericFields,
-                  );
-                  if (value != null && mounted) {
-                    _tableChange((t) => t['correlations'] = value);
-                  }
-                },
-                icon: const Icon(Icons.hub_outlined, size: 17),
-                label: Text(
-                  corrCount > 0
-                      ? '${tr('Correlations', 'Кореляції')} ($corrCount)'
-                      : tr('Correlations', 'Кореляції'),
+              if (corrCount > 0)
+                ActionChip(
+                  avatar: const Icon(Icons.hub_outlined, size: 16, color: mint),
+                  label: Text(
+                    '${tr('Correlations', 'Кореляції')} ($corrCount)',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  onPressed: () async {
+                    final numericFields = [
+                      for (final f in fields)
+                        if (generatorInfo(f['generator'] as String).category ==
+                            'Numbers')
+                          f['name'] as String,
+                    ];
+                    final value = await editCorrelations(
+                      context,
+                      table['correlations'] ?? [],
+                      numericFields,
+                    );
+                    if (value != null && mounted) {
+                      _tableChange((t) => t['correlations'] = value);
+                    }
+                  },
                 ),
-              ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           ErDiagram(tables: _tables),
         ],
       ),
@@ -631,7 +704,7 @@ class _SchemaPanelState extends State<SchemaPanel> {
           borderRadius: BorderRadius.circular(10),
           onTap: () => _editField(index),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
                 Expanded(
@@ -657,7 +730,7 @@ class _SchemaPanelState extends State<SchemaPanel> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              field['name'] as String,
+                              fieldName,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
@@ -718,32 +791,41 @@ class _SchemaPanelState extends State<SchemaPanel> {
                 SizedBox(
                   width: 52,
                   child: PopupMenuButton<String>(
-                    tooltip: 'Column actions',
+                    tooltip: tr('Column actions', 'Дії з колонкою'),
                     icon: const Icon(Icons.more_horiz, size: 20, color: muted),
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'edit',
-                        child: Text('Edit column'),
+                        child: Text(tr('Edit column', 'Редагувати колонку')),
                       ),
+                      if (count < 128)
+                        PopupMenuItem(
+                          value: 'duplicate',
+                          child: Text(
+                            tr('Duplicate column', 'Дублювати колонку'),
+                          ),
+                        ),
                       if (index > 0)
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'up',
-                          child: Text('Move up'),
+                          child: Text(tr('Move up', 'Перемістити вгору')),
                         ),
                       if (index < count - 1)
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'down',
-                          child: Text('Move down'),
+                          child: Text(tr('Move down', 'Перемістити вниз')),
                         ),
                       if (count > 1)
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'delete',
-                          child: Text('Remove column'),
+                          child: Text(tr('Remove column', 'Видалити колонку')),
                         ),
                     ],
                     onSelected: (action) {
                       if (action == 'edit') {
                         _editField(index);
+                      } else if (action == 'duplicate') {
+                        _duplicateField(index);
                       } else {
                         _tableChange((t) {
                           final fields = t['fields'] as List;
@@ -769,7 +851,8 @@ class _SchemaPanelState extends State<SchemaPanel> {
   }
 }
 
-class ExecutionPanel extends StatefulWidget {
+/// Compact summary footer bar with Benchmark + Settings buttons and conditional notices.
+class ExecutionPanel extends StatelessWidget {
   const ExecutionPanel({
     super.key,
     required this.config,
@@ -777,6 +860,7 @@ class ExecutionPanel extends StatefulWidget {
     required this.onChanged,
     this.benchmark,
     this.onBenchmark,
+    this.onOpenSettings,
     this.busy = false,
     this.execution = const {},
     this.scenarioPlans = const {},
@@ -785,29 +869,32 @@ class ExecutionPanel extends StatefulWidget {
   final Json? benchmark;
   final ValueChanged<Json> onChanged;
   final VoidCallback? onBenchmark;
+  final VoidCallback? onOpenSettings;
   final bool busy;
   final Json execution, scenarioPlans;
 
-  @override
-  State<ExecutionPanel> createState() => _ExecutionPanelState();
-}
-
-class _ExecutionPanelState extends State<ExecutionPanel> {
-  bool _expanded = false;
+  int _totalCorrelations(List<Json> tables) {
+    var count = 0;
+    for (final t in tables) {
+      final raw = t['correlations'];
+      if (raw is List) {
+        count += raw.length;
+      } else if (raw is Json && raw['pairs'] is List) {
+        count += (raw['pairs'] as List).length;
+      } else if (raw is Json && raw['fields'] is List) {
+        count += (raw['fields'] as List).length;
+      }
+    }
+    return count;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final config = widget.config;
-    final health = widget.health;
     final tables = List<Json>.from(config['tables'] as List).map((table) {
-      if (table['scenario'] == null ||
-          widget.scenarioPlans[table['name']] is! Json) {
+      if (table['scenario'] == null || scenarioPlans[table['name']] is! Json) {
         return table;
       }
-      return {
-        ...table,
-        'rows_count': widget.scenarioPlans[table['name']]['rows'],
-      };
+      return {...table, 'rows_count': scenarioPlans[table['name']]['rows']};
     }).toList();
     final cpus = (health['cpu_capacity'] as num?)?.toInt() ?? 1;
     final recommended =
@@ -822,7 +909,15 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
     int tableParts(Json t) {
       final rows = (t['rows_count'] as num?)?.toInt() ?? 1;
       if (shard == 0) {
-        return rows < 50000 && t['scenario'] == null
+        if (t['scenario'] != null) {
+          return rows < 1000
+              ? 1
+              : math.min(
+                  (rows / 250).ceil(),
+                  math.max(1, effectiveRecommended * 4),
+                );
+        }
+        return rows < 50000
             ? 1
             : math.min(rows, math.max(1, effectiveRecommended * 4));
       }
@@ -834,13 +929,10 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
       1,
       (n, t) => math.max(n, math.min(effectiveRecommended, tableParts(t))),
     );
-    final effectiveWorkers =
-        widget.execution['effective_workers'] as int? ?? workers;
-    final hasUnplanned = tables.any(
-      (t) => t['scenario'] != null && t['rows_count'] is! num,
-    );
-    final splitCount = config['splits'] is Map
-        ? (config['splits'] as Map).entries
+    final effectiveWorkers = execution['effective_workers'] as int? ?? workers;
+    final splitsMap = config['splits'] is Map ? config['splits'] as Map : null;
+    final splitCount = splitsMap != null
+        ? splitsMap.entries
               .where(
                 (e) =>
                     ['train', 'validation', 'test'].contains(e.key) &&
@@ -848,16 +940,20 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
                     e.value > 0,
               )
               .length
-        : 1;
+        : 0;
     final fileCount = parts * math.max(splitCount, 1);
-    final delivery = config['package'] == 'zip'
-        ? 'ZIP'
-        : tr('separate files', 'окремі файли');
-    void set(String key, dynamic value) =>
-        widget.onChanged(cloneJson(config)..[key] = value);
+    final seed = config['seed'];
+    final seedText = seed == null ? tr('Auto seed', 'Авто-seed') : 'Seed $seed';
+    final splitsText = splitCount > 0
+        ? '${tr('Splits', 'Спліти')} ($splitCount)'
+        : tr('No splits', 'Без сплітів');
+    final corrCount = _totalCorrelations(tables);
+    final modeText = requested == 0 ? tr('Auto', 'Авто') : '$requested';
+    final summary =
+        '$modeText · $effectiveWorkers ${effectiveWorkers == 1 ? tr('worker', 'потік') : tr('workers', 'потоків')} · $fileCount ${fileCount == 1 ? tr('file', 'файл') : tr('files', 'файлів')} · $seedText · $splitsText · $corrCount ${tr('corr.', 'кор.')}';
 
     return SectionCard(
-      padding: 16,
+      padding: 14,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -867,29 +963,18 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _expanded = !_expanded),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _expanded ? Icons.expand_less : Icons.expand_more,
-                        size: 20,
-                        color: muted,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '${tr('Execution', 'Виконання')}: ${requested == 0 ? tr('Auto', 'Авто') : '$requested'} ($effectiveWorkers ${effectiveWorkers == 1 ? tr('worker', 'потік') : tr('workers', 'потоків')} · $fileCount ${tr('files', 'файлів')} · $delivery)',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.tune, size: 16, color: mint),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      summary,
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
                   ),
-                ),
+                ],
               ),
               Wrap(
                 spacing: 8,
@@ -897,17 +982,20 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: widget.busy ? null : widget.onBenchmark,
+                    key: const ValueKey('execution-benchmark'),
+                    onPressed: busy ? null : onBenchmark,
                     icon: const Icon(Icons.speed, size: 17),
-                    label: Text(tr('Run sample', 'Тест швидкості')),
+                    label: Text(tr('Benchmark', 'Тест швидкості')),
                   ),
-                  TextButton(
-                    onPressed: () => setState(() => _expanded = !_expanded),
-                    child: Text(
-                      _expanded
-                          ? tr('Hide', 'Згорнути')
-                          : tr('Configure', 'Налаштувати'),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('execution-settings'),
+                    onPressed: onOpenSettings,
+                    icon: const Icon(
+                      Icons.settings_outlined,
+                      size: 17,
+                      color: mint,
                     ),
+                    label: Text(tr('Settings', 'Налаштування')),
                   ),
                 ],
               ),
@@ -915,208 +1003,31 @@ class _ExecutionPanelState extends State<ExecutionPanel> {
           ),
           if (total >= 10000000) ...[
             const SizedBox(height: 10),
-            const InfoNote(
-              'Large run: verify free disk space first. Prefer separate files for faster streaming downloads.',
+            InfoNote(
+              tr(
+                'Large run: verify free disk space first. Prefer separate files for faster streaming downloads.',
+                'Великий обсяг: перевірте вільне місце на диску. Рекомендовано окремі файли для швидшого завантаження.',
+              ),
               warning: true,
             ),
           ],
-          for (final table in widget.execution['tables'] as List? ?? [])
+          for (final table in execution['tables'] as List? ?? [])
             if (table['procedural'] == true)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: InfoNote(
-                  '${table['table']}: ${table['batch_rows']} records/batch · ${table['workers']} shard workers. After writing: ${table['audit']}. Audit takes additional time and temporary disk space.',
+                  '${table['table']}: ${table['batch_rows']} records/batch · ${table['workers']} shard workers. After writing: ${table['audit']}.',
                 ),
               ),
-          if (widget.benchmark != null && widget.benchmark!.isNotEmpty)
+          if (benchmark != null && benchmark!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: InfoNote(
-                'Measured ${groupedNumber(widget.benchmark!['sample_rows'] as num)} rows in ${durationLabel(widget.benchmark!['seconds'] as num)} · ${groupedNumber(widget.benchmark!['rows_per_second'] as num)} rows/s. Rough full-run estimate: ${durationLabel(widget.benchmark!['estimated_generation_seconds'] as num)}, ${byteSize(widget.benchmark!['estimated_data_bytes'] as num)} of data.',
+                'Measured ${groupedNumber(benchmark!['sample_rows'] as num)} rows in ${durationLabel(benchmark!['seconds'] as num)} · ${groupedNumber(benchmark!['rows_per_second'] as num)} rows/s. Estimate: ${durationLabel(benchmark!['estimated_generation_seconds'] as num)}, ${byteSize(benchmark!['estimated_data_bytes'] as num)}.',
               ),
             ),
-          if (_expanded) ...[
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 14,
-              children: [
-                SizedBox(
-                  width: 230,
-                  child: DropdownButtonFormField<int>(
-                    key: ValueKey('workers-$requested'),
-                    initialValue: requested,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Parallel workers',
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: 0,
-                        child: Text('Auto · recommended'),
-                      ),
-                      for (final n in {
-                        1,
-                        2,
-                        4,
-                        6,
-                        8,
-                        12,
-                        16,
-                        32,
-                        64,
-                        if (requested > 0) requested,
-                      }.toList()..sort())
-                        DropdownMenuItem(
-                          value: n,
-                          child: Text('$n ${n == 1 ? 'worker' : 'workers'}'),
-                        ),
-                    ],
-                    onChanged: (v) => set('workers', v),
-                  ),
-                ),
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<int>(
-                    key: ValueKey('shard-$shard'),
-                    initialValue: shard,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Source rows per file',
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: 0,
-                        child: Text('Auto · optimal chunks'),
-                      ),
-                      for (final n in {
-                        10000,
-                        100000,
-                        250000,
-                        1000000,
-                        10000000,
-                        1000000000,
-                        if (shard > 0) shard,
-                      }.toList()..sort())
-                        DropdownMenuItem(
-                          value: n,
-                          child: Text('${groupedNumber(n)} rows'),
-                        ),
-                    ],
-                    onChanged: (v) => set('rows_per_file', v),
-                  ),
-                ),
-                SizedBox(
-                  width: 210,
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: config['package'] as String? ?? 'files',
-                    decoration: const InputDecoration(
-                      labelText: 'Download delivery',
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'files',
-                        child: Text(
-                          'Separate files · scalable',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'zip',
-                        child: Text(
-                          'One ZIP · convenient',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => set('package', v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 18,
-              runSpacing: 10,
-              children: [
-                _stat(
-                  hasUnplanned
-                      ? 'Preview to plan records'
-                      : '${compactNumber(total)} rows',
-                  Icons.table_rows_outlined,
-                ),
-                _stat(
-                  '$effectiveWorkers active ${effectiveWorkers == 1 ? 'worker' : 'workers'}',
-                  Icons.memory,
-                ),
-                _stat('$fileCount data files', Icons.folder_outlined),
-                _stat('$cpus CPU threads available', Icons.speed),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                SizedBox(
-                  width: 220,
-                  child: TextFormField(
-                    initialValue: '${config['chunk_size'] ?? 100000}',
-                    decoration: const InputDecoration(
-                      labelText: 'Maximum rows per batch',
-                    ),
-                    keyboardType: TextInputType.number,
-                    onChanged: (v) => set('chunk_size', int.tryParse(v) ?? v),
-                  ),
-                ),
-                SizedBox(
-                  width: 160,
-                  child: TextFormField(
-                    initialValue: '${config['seed'] ?? 42}',
-                    decoration: const InputDecoration(labelText: 'Random seed'),
-                    keyboardType: TextInputType.number,
-                    onChanged: (v) => set('seed', int.tryParse(v) ?? v),
-                  ),
-                ),
-              ],
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Gzip data files'),
-              subtitle: const Text('Smaller on disk; more CPU work.'),
-              value: config['gzip'] == true,
-              onChanged: (v) => set('gzip', v),
-            ),
-            if (config['package'] == 'zip')
-              DropdownButtonFormField<String>(
-                initialValue:
-                    config['archive_compression'] as String? ?? 'stored',
-                decoration: const InputDecoration(labelText: 'ZIP compression'),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'stored',
-                    child: Text('Stored · fast, no second compression'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'deflate',
-                    child: Text('Deflate · smaller, slower'),
-                  ),
-                ],
-                onChanged: (v) => set('archive_compression', v),
-              ),
-          ],
         ],
       ),
     );
   }
-
-  Widget _stat(String text, IconData icon) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 16, color: mint),
-      const SizedBox(width: 7),
-      Text(text, style: const TextStyle(fontSize: 12, color: muted)),
-    ],
-  );
 }

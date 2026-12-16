@@ -309,9 +309,14 @@ def _audit_unit(
                     raise ValueError("Completion is missing the profile suffix")
                 content = completion[: -len(suffix)] if suffix else completion
                 messages = record["messages"]
+                assistant_ok = (
+                    content.endswith(messages[-1]["content"])
+                    if profile["kind"] == "pretraining"
+                    else messages[-1] == {"role": "assistant", "content": content}
+                )
                 if (
                     len(messages) != 3 + 2 * len(record["history"])
-                    or messages[-1] != {"role": "assistant", "content": content}
+                    or not assistant_ok
                     or messages[1] != {"role": "user", "content": record["request"]}
                 ):
                     raise ValueError(
@@ -466,14 +471,16 @@ def _audit_unit(
                             provenance["step"],
                         ),
                     )
-                for kind, value, unique in (
+                identity_checks = [
                     ("id", record["id"], True),
                     ("family_id", record["family_id"], False),
                     ("scenario_id", sid, False),
                     ("request", normalized(record["request"]), False),
-                    ("prompt", record["prompt"], False),
                     ("prompt_completion", canonical([record["prompt"], completion]), True),
-                ):
+                ]
+                if record["prompt"]:
+                    identity_checks.append(("prompt", record["prompt"], False))
+                for kind, value, unique in identity_checks:
                     identity(kind, value, record["split"], unique=unique, line=line_number)
                 if record["outcome"] == "tool":
                     args = record["target"]["args"]
@@ -684,6 +691,12 @@ def audit_dataset(
     config = normalize_config(
         config if config is not None else _strict_json((directory / "schema.json").read_bytes())
     )
+    if config.get("seed") is None:
+        schema_path = directory / "schema.json"
+        if schema_path.is_file() and not schema_path.is_symlink():
+            saved_schema = _strict_json(schema_path.read_bytes())
+            if isinstance(saved_schema, dict) and type(saved_schema.get("seed")) is int:
+                config = {**config, "seed": saved_schema["seed"]}
     generator = DataGenerator(config)
     started = time.perf_counter()
     tokenizer, token_note = _tokenizer()
@@ -757,7 +770,11 @@ def audit_dataset(
         else list(directory.glob("*.jsonl")) + list(directory.glob("*.jsonl.gz"))
     )
     selected = sorted(
-        p for p in selected if ".provenance." not in p.name and p.name != "provenance.jsonl"
+        p
+        for p in selected
+        if ".provenance." not in p.name
+        and ".train_ready." not in p.name
+        and p.name != "provenance.jsonl"
     )
     for filename, expected in (
         ("rule-packs.json", config.get("rule_packs", {})),

@@ -86,7 +86,7 @@ def render(
         if isinstance(memory, dict) and memory
         else (memory if isinstance(memory, list) else [])
     )
-    system_text = system + "\nMemory: " + json_text(memory_array)
+    system_text = system + "\nMemory: " + json_text(memory_array) if memory_array else system
     messages = [
         {"role": "system", "content": system_text},
         {"role": "user", "content": request},
@@ -115,6 +115,7 @@ def render(
     content = completion_content(profile, target, thought, output)
     completion = content + suffix
     result_messages = messages + [{"role": "assistant", "content": content}]
+    conversations: list[dict[str, str]] | None = None
 
     if kind == "qwen-react":
         frames = []
@@ -145,7 +146,7 @@ def render(
                 else "tool",
                 "value": m["content"],
             }
-            for m in messages
+            for m in result_messages
         ]
         prompt = json_text({"conversations": conversations})
     elif kind in {"prompt_completion", "dpo"}:
@@ -153,14 +154,21 @@ def render(
     else:
         prompt = json_text(messages)
 
-    out = {
+    out: dict[str, Any] = {
         "prompt": prompt,
         "completion": completion,
         "text": prompt + completion,
         "assistant_prefix_end_char": len(prompt),
         "messages": result_messages,
     }
-    if kind == "dpo":
+    if kind == "alpaca":
+        out["instruction"] = system_text
+        out["input"] = request
+        out["output"] = completion
+    elif kind == "sharegpt":
+        out["conversations"] = conversations
+    elif kind == "dpo":
+        out["chosen"] = completion
         out["rejected"] = (
             rejected
             if isinstance(rejected, str)
@@ -169,3 +177,31 @@ def render(
             else ""
         )
     return out
+
+
+def training_record(record: dict, profile: dict) -> dict:
+    """Return ONLY framework-native fields for zero-boilerplate TRL/Unsloth/Axolotl training."""
+    canon = canonical_record(record, profile)
+    kind = profile.get("kind", "messages")
+    if kind == "alpaca":
+        return {
+            "instruction": canon.get("instruction", ""),
+            "input": canon.get("input", ""),
+            "output": canon.get("output", canon.get("completion", "")),
+        }
+    if kind == "sharegpt":
+        return {"conversations": canon.get("conversations", [])}
+    if kind == "dpo":
+        return {
+            "prompt": canon.get("prompt", ""),
+            "chosen": canon.get("chosen", canon.get("completion", "")),
+            "rejected": canon.get("rejected", ""),
+        }
+    if kind == "prompt_completion":
+        return {
+            "prompt": canon.get("prompt", ""),
+            "completion": canon.get("completion", ""),
+        }
+    if kind == "pretraining":
+        return {"text": canon.get("text", "")}
+    return {"messages": canon.get("messages", [])}

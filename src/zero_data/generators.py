@@ -11,45 +11,12 @@ from typing import Any
 import numpy as np
 from scipy import signal, special, stats
 
-_UK_TRANSLIT = {
-    "а": "a",
-    "б": "b",
-    "в": "v",
-    "г": "h",
-    "ґ": "g",
-    "д": "d",
-    "е": "e",
-    "є": "ie",
-    "ж": "zh",
-    "з": "z",
-    "и": "y",
-    "і": "i",
-    "ї": "i",
-    "й": "i",
-    "к": "k",
-    "л": "l",
-    "м": "m",
-    "н": "n",
-    "о": "o",
-    "п": "p",
-    "р": "r",
-    "с": "s",
-    "т": "t",
-    "у": "u",
-    "ф": "f",
-    "х": "kh",
-    "ц": "ts",
-    "ч": "ch",
-    "ш": "sh",
-    "щ": "shch",
-    "ь": "",
-    "ю": "iu",
-    "я": "ia",
-    "’": "",
-    "'": "",
-    "`": "",
-}
-_UK_TRANSLIT_START = {"є": "ye", "ї": "yi", "й": "y", "ю": "yu", "я": "ya"}
+from zero_data.phonotactics import (
+    synthesize_handles,
+    synthesize_names,
+    synthesize_text,
+    transliterate_uk,
+)
 
 _IPV4_TEST_PREFIXES = ("192.0.2", "198.51.100", "203.0.113")
 _ADVERSARIAL_PAYLOADS = (
@@ -63,28 +30,6 @@ _ADVERSARIAL_PAYLOADS = (
     "𐐷𐐸𐐹𐐺",
 )
 _DISCRETE_DISTS = {"poisson", "binomial", "geometric", "zipf"}
-
-
-def transliterate_uk(text: str) -> str:
-    """Transliterate Ukrainian Cyrillic text into ASCII Latin."""
-    out: list[str] = []
-    at_start = True
-    for ch in text:
-        low = ch.lower()
-        if low in _UK_TRANSLIT:
-            mapped = (
-                _UK_TRANSLIT_START[low]
-                if (at_start and low in _UK_TRANSLIT_START)
-                else _UK_TRANSLIT[low]
-            )
-            if ch.isupper() and mapped:
-                mapped = mapped[0].upper() + mapped[1:]
-            out.append(mapped)
-            at_start = False
-        else:
-            out.append(ch)
-            at_start = not ch.isalnum()
-    return "".join(out)
 
 
 def stable_seed(*parts: Any) -> int:
@@ -711,9 +656,25 @@ def text_values(
     if "choices" in p:
         values = rng.choice(p["choices"], count)
     elif field["generator"] == "name":
-        first = rng.choice(p["first_names"], count)
-        last = rng.choice(p["last_names"], count)
-        values = np.asarray([f"{a} {b}" for a, b in zip(first, last, strict=True)])
+        if "first_names" in p and "last_names" in p:
+            first = rng.choice(p["first_names"], count)
+            last = rng.choice(p["last_names"], count)
+            values = np.asarray([f"{a} {b}" for a, b in zip(first, last, strict=True)])
+        elif "first_names" in p or "last_names" in p:
+            synth = synthesize_names(rng, count, locale).tolist()
+            first = (
+                rng.choice(p["first_names"], count).tolist()
+                if "first_names" in p
+                else [n.split(" ", 1)[0] for n in synth]
+            )
+            last = (
+                rng.choice(p["last_names"], count).tolist()
+                if "last_names" in p
+                else [n.split(" ", 1)[1] for n in synth]
+            )
+            values = np.asarray([f"{a} {b}" for a, b in zip(first, last, strict=True)])
+        else:
+            values = synthesize_names(rng, count, locale)
     elif pattern in {"city", "country", "company", "product", "category", "status"}:
         raise ValueError("Built-in labels were removed; provide choices, lookup or grammar")
     elif pattern in {"email", "username"}:
@@ -728,8 +689,7 @@ def text_values(
                 for s, st, num in zip(sources, styles, nums, strict=True)
             ]
         else:
-            prefix = "kor" if locale == "uk" else "user"
-            handles = [f"{prefix}-{int(i) + 1}" for i in indices.tolist()]
+            handles = synthesize_handles(rng, count, locale).tolist()
         values = np.asarray(
             [f"{h}@{domain}" for h in handles] if pattern == "email" else handles
         )
@@ -811,28 +771,43 @@ def text_values(
             ["".join(row[:length]) for row, length in zip(chars, lengths, strict=True)]
         )
     else:
-        defaults = {"word": (1, 1), "sentence": (8, 14), "paragraph": (40, 70), "text": (3, 6)}
-        default_low, default_high = defaults[pattern]
-        high = p.get("max_words", max(default_high, p.get("min_words", default_low)))
-        low = p.get("min_words", min(default_low, high))
-        if pattern == "word":
-            low = high = 1
-        lengths = rng.integers(low, high + 1, count)
-        words = rng.choice(p["words"], (count, high))
-        texts = []
-        for row, length in zip(words, lengths, strict=True):
-            tokens = row[:length].tolist()
-            if pattern == "paragraph":
-                texts.append(
-                    " ".join(
-                        " ".join(tokens[i : i + 12]).capitalize() + "."
-                        for i in range(0, len(tokens), 12)
+        if "words" not in p:
+            values = synthesize_text(
+                rng,
+                count,
+                locale=locale,
+                min_words=p.get("min_words"),
+                max_words=p.get("max_words"),
+                mode=pattern,
+            )
+        else:
+            defaults = {
+                "word": (1, 1),
+                "sentence": (8, 14),
+                "paragraph": (40, 70),
+                "text": (3, 6),
+            }
+            default_low, default_high = defaults[pattern]
+            high = p.get("max_words", max(default_high, p.get("min_words", default_low)))
+            low = p.get("min_words", min(default_low, high))
+            if pattern == "word":
+                low = high = 1
+            lengths = rng.integers(low, high + 1, count)
+            words = rng.choice(p["words"], (count, high))
+            texts = []
+            for row, length in zip(words, lengths, strict=True):
+                tokens = row[:length].tolist()
+                if pattern == "paragraph":
+                    texts.append(
+                        " ".join(
+                            " ".join(tokens[i : i + 12]).capitalize() + "."
+                            for i in range(0, len(tokens), 12)
+                        )
                     )
-                )
-            else:
-                text = " ".join(tokens)
-                texts.append(text.capitalize() + "." if pattern == "sentence" else text)
-        values = np.asarray(texts)
+                else:
+                    text = " ".join(tokens)
+                    texts.append(text.capitalize() + "." if pattern == "sentence" else text)
+            values = np.asarray(texts)
     casing = p.get("casing", "original")
     prefix, suffix = p.get("prefix", ""), p.get("suffix", "")
     if casing != "original" or prefix or suffix:

@@ -10,12 +10,161 @@ usage() {
 Zero-Data 1-click launcher
 
 Usage:
-  ./zero-data [desktop]    Launch Linux Desktop app (auto-starts local backend)
-  ./zero-data web          Launch Web UI + API server at http://127.0.0.1:8000
-  ./zero-data install      Install desktop menu entry & icon (~/.local/share/applications)
-  ./zero-data rebuild      Rebuild Linux Desktop and Web release bundles
-  ./zero-data help         Show this help
+  ./zero-data [desktop]           Launch Linux Desktop app (auto-starts local backend)
+  ./zero-data web                 Launch Web UI + API server at http://127.0.0.1:8000
+  ./zero-data ai-setup [preset]   Download local lightweight AI GGUF model & configure runner
+                                  Presets: bonsai-8b (default), bonsai-4b, qwen-3b, qwen3-4b
+  ./zero-data install             Install desktop menu entry & icon (~/.local/share/applications)
+  ./zero-data rebuild             Rebuild Linux Desktop and Web release bundles
+  ./zero-data help                Show this help
 EOF
+}
+
+ai_setup() {
+  local preset="bonsai-8b"
+  local force="0"
+  for arg in "$@"; do
+    case "$arg" in
+      --force|-f)
+        force="1"
+        ;;
+      -h|--help)
+        cat <<'EOF'
+Usage: ./zero-data ai-setup [bonsai-8b|bonsai-4b|qwen-3b|qwen3-4b] [--force]
+
+Presets:
+  bonsai-8b   prism-ml/Bonsai-8B-gguf (Q1_0_g128, ~1.1 GB, PrismML llama.cpp fork) [default]
+  bonsai-4b   prism-ml/Bonsai-4B-gguf (Q1_0_g128, ~560 MB, PrismML llama.cpp fork)
+  qwen-3b     Qwen/Qwen2.5-Coder-3B-Instruct-GGUF (Q4_K_M, ~1.9 GB, standard llama.cpp)
+  qwen3-4b    Qwen/Qwen3-4B-GGUF (Q4_K_M, ~2.5 GB, standard llama.cpp)
+EOF
+        return 0
+        ;;
+      *)
+        preset="$arg"
+        ;;
+    esac
+  done
+
+  local repo=""
+  local filename=""
+  local quant=""
+  local needs_prism="0"
+  case "$preset" in
+    bonsai-8b)
+      repo="prism-ml/Bonsai-8B-gguf"
+      filename="Bonsai-8B.gguf"
+      quant="Q1_0_g128"
+      needs_prism="1"
+      ;;
+    bonsai-4b)
+      repo="prism-ml/Bonsai-4B-gguf"
+      filename="Bonsai-4B.gguf"
+      quant="Q1_0_g128"
+      needs_prism="1"
+      ;;
+    qwen-3b)
+      repo="Qwen/Qwen2.5-Coder-3B-Instruct-GGUF"
+      filename="qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+      quant="Q4_K_M"
+      needs_prism="0"
+      ;;
+    qwen3-4b)
+      repo="Qwen/Qwen3-4B-GGUF"
+      filename="Qwen3-4B-Q4_K_M.gguf"
+      quant="Q4_K_M"
+      needs_prism="0"
+      ;;
+    *)
+      echo "Unknown AI preset: $preset" >&2
+      echo "Choose one of: bonsai-8b, bonsai-4b, qwen-3b, qwen3-4b" >&2
+      exit 1
+      ;;
+  esac
+
+  local data_dir="${ZDG_DATA_DIR:-$ROOT/.zero-data}"
+  local models_dir="$data_dir/models"
+  local target="$models_dir/$filename"
+  local url="https://huggingface.co/$repo/resolve/main/$filename"
+
+  mkdir -p "$models_dir"
+
+  if [ -s "$target" ] && [ "$force" != "1" ]; then
+    echo "Model already downloaded: $target (use --force to re-download)"
+  else
+    if ! command -v curl >/dev/null 2>&1; then
+      echo "Error: 'curl' is required to download GGUF models." >&2
+      exit 1
+    fi
+    echo "Downloading $preset ($quant) from $url ..."
+    local part="$target.part"
+    curl -fL --progress-bar -o "$part" "$url"
+    mv "$part" "$target"
+    echo "Saved model to $target"
+  fi
+
+  local updated_at
+  updated_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  cat > "$data_dir/local_llm.json" <<EOF
+{
+  "preset": "$preset",
+  "repo": "$repo",
+  "quantization": "$quant",
+  "model_file": "$target",
+  "updated_at": "$updated_at"
+}
+EOF
+  chmod 600 "$data_dir/local_llm.json" 2>/dev/null || true
+  echo "Wrote local LLM config: $data_dir/local_llm.json"
+
+  local llama_bin=""
+  if [ -n "${ZDG_LLAMA_SERVER:-}" ] && [ -x "${ZDG_LLAMA_SERVER}" ]; then
+    llama_bin="${ZDG_LLAMA_SERVER}"
+  elif command -v llama-server >/dev/null 2>&1; then
+    llama_bin="$(command -v llama-server)"
+  elif [ -x "$data_dir/bin/llama-server" ]; then
+    llama_bin="$data_dir/bin/llama-server"
+  fi
+
+  if [ -z "$llama_bin" ]; then
+    echo ""
+    echo "NOTE: 'llama-server' was not found on PATH or ZDG_LLAMA_SERVER."
+    if [ "$needs_prism" = "1" ]; then
+      cat <<'EOF'
+Bonsai 1-bit models (Q1_0_g128) require the PrismML llama.cpp fork:
+  git clone https://github.com/PrismML-Eng/llama.cpp prism-llama.cpp
+  cmake -S prism-llama.cpp -B prism-llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build prism-llama.cpp/build --target llama-server -j
+  mkdir -p .zero-data/bin
+  cp prism-llama.cpp/build/bin/llama-server .zero-data/bin/llama-server
+  # or: export ZDG_LLAMA_SERVER=$PWD/prism-llama.cpp/build/bin/llama-server
+EOF
+    else
+      cat <<'EOF'
+Install standard llama.cpp (llama-server) via your package manager, Nix, or build from source:
+  git clone https://github.com/ggml-org/llama.cpp
+  cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build llama.cpp/build --target llama-server -j
+  mkdir -p .zero-data/bin
+  cp llama.cpp/build/bin/llama-server .zero-data/bin/llama-server
+EOF
+    fi
+  else
+    echo "Detected llama-server: $llama_bin"
+    if [ "$needs_prism" = "1" ]; then
+      if ! strings "$llama_bin" 2>/dev/null | grep -q "Q1_0_g128"; then
+        cat <<'EOF'
+
+WARNING: Detected llama-server may not include PrismML Q1_0_g128 1-bit kernels.
+If startup fails on Bonsai GGUF loading, build the PrismML llama.cpp fork:
+  git clone https://github.com/PrismML-Eng/llama.cpp prism-llama.cpp
+  cmake -S prism-llama.cpp -B prism-llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build prism-llama.cpp/build --target llama-server -j
+  export ZDG_LLAMA_SERVER=$PWD/prism-llama.cpp/build/bin/llama-server
+EOF
+      fi
+    fi
+  fi
 }
 
 case "$CMD" in
@@ -45,6 +194,9 @@ case "$CMD" in
       echo "Error: 'nix' not found and Web bundle missing at $WEB_DIR." >&2
       exit 1
     fi
+    ;;
+  ai-setup)
+    ai_setup "$@"
     ;;
   install)
     APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

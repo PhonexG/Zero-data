@@ -17,6 +17,7 @@ ThemeData workspaceTheme() => ThemeData(
     surface: panel,
   ),
   scaffoldBackgroundColor: ink,
+  canvasColor: panel,
   textTheme: const TextTheme(
     headlineLarge: TextStyle(
       fontSize: 34,
@@ -76,6 +77,14 @@ ThemeData workspaceTheme() => ThemeData(
     ),
   ),
   dialogTheme: const DialogThemeData(backgroundColor: panel),
+  popupMenuTheme: PopupMenuThemeData(
+    color: panel,
+    surfaceTintColor: Colors.transparent,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: const BorderSide(color: stroke),
+    ),
+  ),
   chipTheme: const ChipThemeData(side: BorderSide(color: stroke)),
   tooltipTheme: const TooltipThemeData(
     waitDuration: Duration(milliseconds: 300),

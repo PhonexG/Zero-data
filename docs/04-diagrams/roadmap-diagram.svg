@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 880" width="1400" height="880" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1400" height="880" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — Product Roadmap (Now / Next / Later &amp; M1–M8)</text>
+  <text x="40" y="62" font-size="13" fill="#475569">PMBOK 7 Milestones · Python &gt;=3.11 + FastAPI + NumPy/SciPy + 13 Exporters + Procedural DSL + Flutter Desktop/Web</text>
+
+  <!-- ==================== 3 HORIZON COLUMNS ==================== -->
+  <!-- Column 1: DONE / v2.0.0 BASELINE -->
+  <rect x="40" y="90" width="420" height="490" rx="8" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="40" y="90" width="420" height="46" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5"/>
+  <rect x="40" y="124" width="420" height="12" fill="#F0FDFA"/>
+  <line x1="40" y1="136" x2="460" y2="136" stroke="#99F6E4" stroke-width="1.3"/>
+  <text x="250" y="119" text-anchor="middle" font-size="15" font-weight="700" fill="#0F766E">DONE · v2.0.0 Baseline (Delivered)</text>
+
+  <g transform="translate(58, 154)">
+    <rect x="0" y="0" width="384" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="22" font-size="12.5" font-weight="700" fill="#0F172A">Backend Core &amp; FastAPI (src/zero_data/)</text>
+    <text x="14" y="40" font-size="11" fill="#334155">• FastAPI (server.py), JobManager (jobs.py), CPUGovernor</text>
+    <text x="14" y="57" font-size="11" fill="#334155">• NumPy/SciPy (15 distributions, 33 gens, Copula, SplitMix64)</text>
+
+    <rect x="0" y="84" width="384" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="106" font-size="12.5" font-weight="700" fill="#0F172A">13 Export Formats &amp; Procedural DSL</text>
+    <text x="14" y="124" font-size="11" fill="#334155">• CSV, TSV, Parquet, Arrow, JSON, JSONL, BSON, SQL, SQLite, Cypher...</text>
+    <text x="14" y="141" font-size="11" fill="#334155">• Procedural DSL: LoRA/SFT/ReAct/DPO (7 profiles) + SQLite audit</text>
+
+    <rect x="0" y="168" width="384" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="190" font-size="12.5" font-weight="700" fill="#0F172A">Flutter Client &amp; Optional ConfigAssistant</text>
+    <text x="14" y="208" font-size="11" fill="#334155">• Linux Desktop (loopback sidecar) + Web SPA (Tables &amp; Scenarios)</text>
+    <text x="14" y="225" font-size="11" fill="#334155">• DocumentStore (BM25 RAG) + OpenAI-compatible LLM (optional)</text>
+
+    <rect x="0" y="252" width="384" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="274" font-size="12.5" font-weight="700" fill="#0F172A">Launcher, Nix Flake, Docker &amp; CI</text>
+    <text x="14" y="292" font-size="11" fill="#334155">• ./zero-data, flake.nix, deploy/docker/, GitHub Actions CI</text>
+    <text x="14" y="309" font-size="11" fill="#334155">• Python 3.11–3.13 ruff+pytest, Flutter analyze+test+builds</text>
+
+    <rect x="0" y="336" width="384" height="68" rx="6" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2"/>
+    <text x="14" y="357" font-size="11.5" font-weight="700" fill="#B45309">Architecture Note (v1.x → v2.0.0)</text>
+    <text x="14" y="375" font-size="10.5" fill="#475569">Django/Celery/Redis/Vite &amp; planned Rust/PyO3 superseded by</text>
+    <text x="14" y="391" font-size="10.5" fill="#475569">vectorized Python/NumPy/SciPy/Polars + FastAPI + Flutter.</text>
+  </g>
+
+  <!-- Column 2: NOW (v2.0.x Stabilization) -->
+  <rect x="490" y="90" width="420" height="490" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="490" y="90" width="420" height="46" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <rect x="490" y="124" width="420" height="12" fill="#EFF6FF"/>
+  <line x1="490" y1="136" x2="910" y2="136" stroke="#93C5FD" stroke-width="1.3"/>
+  <text x="700" y="119" text-anchor="middle" font-size="15" font-weight="700" fill="#1E3A8A">NOW · v2.0.x Stabilization &amp; Defense</text>
+
+  <g transform="translate(508, 154)">
+    <rect x="0" y="0" width="384" height="92" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+    <text x="14" y="24" font-size="12.5" font-weight="700" fill="#0F172A">1. Docs &amp; UML 2.5 Alignment</text>
+    <text x="14" y="44" font-size="11" fill="#334155">• Consolidate BA/PM artifacts into docs/01..03</text>
+    <text x="14" y="61" font-size="11" fill="#334155">• 8 unified UML 2.5 / BPMN 2.0 SVGs in docs/04-diagrams/</text>
+    <text x="14" y="78" font-size="11" fill="#334155">• Sync README.md counts (15 distributions, 13 formats)</text>
+
+    <rect x="0" y="108" width="384" height="92" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="132" font-size="12.5" font-weight="700" fill="#0F172A">2. Quality Gates &amp; Benchmarks</text>
+    <text x="14" y="152" font-size="11" fill="#334155">• Verify RAM &lt; 128 MB on streaming chunks (64 MB guard)</text>
+    <text x="14" y="169" font-size="11" fill="#334155">• Statistical KS-test validation (p &gt;= 0.05), 0% orphan FKs</text>
+    <text x="14" y="186" font-size="11" fill="#334155">• Run benchmark.py &amp; benchmark_procedural.py baselines</text>
+
+    <rect x="0" y="216" width="384" height="92" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="240" font-size="12.5" font-weight="700" fill="#0F172A">3. Release Packaging &amp; Demo</text>
+    <text x="14" y="260" font-size="11" fill="#334155">• Linux release bundle (tar.gz + AppImage via package_linux.sh)</text>
+    <text x="14" y="277" font-size="11" fill="#334155">• Docker non-root container verification (:8000)</text>
+    <text x="14" y="294" font-size="11" fill="#334155">• Final defense demo (LPNU SHI Dept)</text>
+  </g>
+
+  <!-- Column 3: NEXT / LATER (v2.1+) -->
+  <rect x="940" y="90" width="420" height="490" rx="8" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <rect x="940" y="90" width="420" height="46" rx="8" fill="#FFFBEB" stroke="#D97706" stroke-width="1.5"/>
+  <rect x="940" y="124" width="420" height="12" fill="#FFFBEB"/>
+  <line x1="940" y1="136" x2="1360" y2="136" stroke="#FCD34D" stroke-width="1.3"/>
+  <text x="1150" y="119" text-anchor="middle" font-size="15" font-weight="700" fill="#B45309">NEXT / LATER · v2.1+ Evolution</text>
+
+  <g transform="translate(958, 154)">
+    <rect x="0" y="0" width="384" height="92" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="24" font-size="12.5" font-weight="700" fill="#0F172A">v2.1 · Direct Database Streaming</text>
+    <text x="14" y="44" font-size="11" fill="#334155">• Native PostgreSQL COPY &amp; MongoDB bulk sink connectors</text>
+    <text x="14" y="61" font-size="11" fill="#334155">• Duplicate injection (duplicate_probability) &amp; format noise</text>
+    <text x="14" y="78" font-size="11" fill="#334155">• Persistent run &amp; schema history metadata</text>
+
+    <rect x="0" y="108" width="384" height="92" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="132" font-size="12.5" font-weight="700" fill="#0F172A">v2.2 · Enterprise Auth &amp; Observability</text>
+    <text x="14" y="152" font-size="11" fill="#334155">• Multi-tenant RBAC / JWT beyond single ZDG_API_TOKEN</text>
+    <text x="14" y="169" font-size="11" fill="#334155">• Prometheus / Grafana metrics &amp; throughput telemetry</text>
+    <text x="14" y="186" font-size="11" fill="#334155">• Shared team preset &amp; rule-pack registry</text>
+
+    <rect x="0" y="216" width="384" height="92" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="14" y="240" font-size="12.5" font-weight="700" fill="#0F172A">v2.3 · CI/CD Action &amp; Token Banks</text>
+    <text x="14" y="260" font-size="11" fill="#334155">• Reusable zero-data-ci GitHub Action for synthetic fixtures</text>
+    <text x="14" y="277" font-size="11" fill="#334155">• Custom domain Token Bank editor in Flutter UI</text>
+    <text x="14" y="294" font-size="11" fill="#334155">• Reproducibility &amp; seed-audit certificates</text>
+  </g>
+
+  <!-- ==================== MILESTONES M1–M8 TIMELINE ==================== -->
+  <rect x="40" y="616" width="1320" height="224" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="64" y="648" font-size="15" font-weight="700" fill="#0F172A">PMBOK 7 Milestones (M1 – M8)</text>
+
+  <!-- Horizontal Timeline Axis -->
+  <line x1="90" y1="716" x2="1310" y2="716" stroke="#94A3B8" stroke-width="3"/>
+
+  <!-- M1..M4 Done (Teal), M5..M6 Active (Blue), M7..M8 Planned (Amber) -->
+  <!-- M1: x=110 -->
+  <circle cx="110" cy="716" r="10" fill="#0D9488" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="110" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">M1 · Done</text>
+  <text x="110" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">Initiation</text>
+  <text x="110" y="758" text-anchor="middle" font-size="10" fill="#475569">SH &amp; RACI</text>
+  <text x="110" y="774" text-anchor="middle" font-size="10" fill="#64748B">22.09.2026</text>
+
+  <!-- M2: x=275 -->
+  <circle cx="275" cy="716" r="10" fill="#0D9488" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="275" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">M2 · Done</text>
+  <text x="275" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">Requirements</text>
+  <text x="275" y="758" text-anchor="middle" font-size="10" fill="#475569">Personas &amp; RCA</text>
+  <text x="275" y="774" text-anchor="middle" font-size="10" fill="#64748B">14.10.2026</text>
+
+  <!-- M3: x=440 -->
+  <circle cx="440" cy="716" r="10" fill="#0D9488" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="440" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">M3 · Done</text>
+  <text x="440" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">Architecture</text>
+  <text x="440" y="758" text-anchor="middle" font-size="10" fill="#475569">UML &amp; v1 MVP</text>
+  <text x="440" y="774" text-anchor="middle" font-size="10" fill="#64748B">13.11.2026</text>
+
+  <!-- M4: x=605 -->
+  <circle cx="605" cy="716" r="10" fill="#0D9488" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="605" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#0F766E">M4 · Done</text>
+  <text x="605" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">v2.0.0 Build</text>
+  <text x="605" y="758" text-anchor="middle" font-size="10" fill="#475569">FastAPI+DSL+Flutter</text>
+  <text x="605" y="774" text-anchor="middle" font-size="10" fill="#64748B">02.12.2026</text>
+
+  <!-- M5: x=770 -->
+  <circle cx="770" cy="716" r="10" fill="#2563EB" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="770" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#1E3A8A">M5 · Now</text>
+  <text x="770" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">QA &amp; Docs Sync</text>
+  <text x="770" y="758" text-anchor="middle" font-size="10" fill="#475569">DoD &amp; Benchmarks</text>
+  <text x="770" y="774" text-anchor="middle" font-size="10" fill="#64748B">16.12.2026</text>
+
+  <!-- M6: x=935 -->
+  <circle cx="935" cy="716" r="10" fill="#2563EB" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="935" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#1E3A8A">M6 · Now</text>
+  <text x="935" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">v2.0.0 Release</text>
+  <text x="935" y="758" text-anchor="middle" font-size="10" fill="#475569">Final Defense</text>
+  <text x="935" y="774" text-anchor="middle" font-size="10" fill="#64748B">24.12.2026</text>
+
+  <!-- M7: x=1100 -->
+  <circle cx="1100" cy="716" r="10" fill="#D97706" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="1100" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#B45309">M7 · Next</text>
+  <text x="1100" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">v2.1 DB Sinks</text>
+  <text x="1100" y="758" text-anchor="middle" font-size="10" fill="#475569">COPY &amp; Bulk</text>
+  <text x="1100" y="774" text-anchor="middle" font-size="10" fill="#64748B">Q1 2027</text>
+
+  <!-- M8: x=1265 -->
+  <circle cx="1265" cy="716" r="10" fill="#D97706" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="1265" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#B45309">M8 · Later</text>
+  <text x="1265" y="742" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">v2.2+ Enterprise</text>
+  <text x="1265" y="758" text-anchor="middle" font-size="10" fill="#475569">RBAC &amp; CI Action</text>
+  <text x="1265" y="774" text-anchor="middle" font-size="10" fill="#64748B">Q2–H2 2027</text>
+
+  <!-- Legend -->
+  <g transform="translate(64, 808)" font-size="11" fill="#475569">
+    <circle cx="6" cy="6" r="5" fill="#0D9488"/>
+    <text x="18" y="10">Delivered (v2.0.0)</text>
+    <circle cx="166" cy="6" r="5" fill="#2563EB"/>
+    <text x="178" y="10">Active (Now)</text>
+    <circle cx="296" cy="6" r="5" fill="#D97706"/>
+    <text x="308" y="10">Planned (Next / Later)</text>
+  </g>
+</svg>

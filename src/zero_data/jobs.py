@@ -160,6 +160,7 @@ class JobManager:
             "phase": "queued",
             "format": config["format"],
             "package": config["package"],
+            "effective_seed": config["seed"],
             "execution": execution_plan(config),
             "created_at": now,
             "updated_at": now,
@@ -198,6 +199,7 @@ class JobManager:
                 active_workers=active_workers,
             )
             generator = DataGenerator(config, max_rows=self.max_rows)
+            self._update(task_id, effective_seed=generator.effective_seed)
             last_update = 0.0
             started = time.monotonic()
 
@@ -317,6 +319,7 @@ class JobManager:
                 eta_seconds=0,
                 quality=generator.quality_report,
                 timings=generator.measurements,
+                effective_seed=generator.effective_seed,
             )
             if config["package"] == "zip":
                 result.update(

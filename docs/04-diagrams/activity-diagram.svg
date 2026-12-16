@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 940" width="1400" height="940" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <!-- UML 2.5 Activity Control Flow: Open V Arrowhead! -->
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#334155" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1400" height="940" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — Activity Diagram</text>
+  <text x="40" y="62" font-size="13" fill="#475569">UML 2.5 · One Component per Swimlane, Open Control-Flow Arrows, FlowFinal vs ActivityFinal, Tables &amp; Scenarios DSL</text>
+
+  <!-- ==================== 5 SWIMLANES (Partitions) ==================== -->
+  <!-- Lane 1: User (40..250, w=210) -->
+  <!-- Lane 2: Flutter UI (250..560, w=310) -->
+  <!-- Lane 3: FastAPI Server (560..840, w=280) -->
+  <!-- Lane 4: JobManager (840..1090, w=250) -->
+  <!-- Lane 5: Engine & Exporters (1090..1360, w=270) -->
+  <g stroke="#CBD5E1" stroke-width="1.5">
+    <rect x="40" y="88" width="210" height="812" fill="#FFFFFF"/>
+    <rect x="250" y="88" width="310" height="812" fill="#F8FAFC"/>
+    <rect x="560" y="88" width="280" height="812" fill="#FFFFFF"/>
+    <rect x="840" y="88" width="250" height="812" fill="#F8FAFC"/>
+    <rect x="1090" y="88" width="270" height="812" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Swimlane Headers -->
+  <g font-size="13" font-weight="700" text-anchor="middle">
+    <rect x="40" y="88" width="210" height="38" fill="#EFF6FF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="145" y="112" fill="#1E3A8A">User</text>
+
+    <rect x="250" y="88" width="310" height="38" fill="#EFF6FF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="405" y="112" fill="#1E3A8A">Flutter UI (apps/zero_data)</text>
+
+    <rect x="560" y="88" width="280" height="38" fill="#EFF6FF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="700" y="112" fill="#1E3A8A">FastAPI (server.py)</text>
+
+    <rect x="840" y="88" width="250" height="38" fill="#F0FDFA" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="965" y="112" fill="#0F766E">JobManager (jobs.py)</text>
+
+    <rect x="1090" y="88" width="270" height="38" fill="#EFF6FF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="1225" y="112" fill="#1E3A8A">Engine &amp; Exporters</text>
+  </g>
+
+  <!-- ==================== NODES & ACTIONS ==================== -->
+  <!-- Initial Node (User) -->
+  <circle cx="145" cy="158" r="10" fill="#0F172A"/>
+
+  <!-- A1: Open Builder -->
+  <rect x="65" y="190" width="160" height="44" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="145" y="210" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Open Builder</text>
+  <text x="145" y="225" text-anchor="middle" font-size="10" fill="#475569">(#/builder)</text>
+
+  <!-- Decision 1: Mode (Tables vs Scenarios DSL) in Flutter UI -->
+  <polygon points="405,186 431,212 405,238 379,212" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+
+  <!-- A2a: Configure Tables -->
+  <rect x="272" y="274" width="128" height="52" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="336" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">Tables</text>
+  <text x="336" y="312" text-anchor="middle" font-size="9.5" fill="#475569">Fields, FK, anomalies</text>
+
+  <!-- A2b: Configure Scenarios DSL -->
+  <rect x="414" y="274" width="132" height="52" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="480" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">Scenarios (DSL)</text>
+  <text x="480" y="312" text-anchor="middle" font-size="9.5" fill="#0F766E">RulePack, LoRA/DPO</text>
+
+  <!-- Merge 1 -->
+  <polygon points="405,350 425,368 405,386 385,368" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+
+  <!-- A3: Click Generate (Sticky Bar) -->
+  <rect x="305" y="410" width="200" height="44" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="405" y="430" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Click Generate</text>
+  <text x="405" y="445" text-anchor="middle" font-size="10" fill="#475569">POST /api/v1/generate/</text>
+
+  <!-- A4: FastAPI Validate -->
+  <rect x="600" y="408" width="200" height="48" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="700" y="429" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Validate Schema</text>
+  <text x="700" y="445" text-anchor="middle" font-size="10" fill="#475569">normalize_config(config)</text>
+
+  <!-- Decision 2: Valid? -->
+  <polygon points="700,482 724,506 700,530 676,506" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+
+  <!-- Error Action + FlowFinalNode (UML 2.5: terminates ONLY this error flow, not whole system!) -->
+  <rect x="315" y="484" width="180" height="44" rx="12" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.4"/>
+  <text x="405" y="504" text-anchor="middle" font-size="11" font-weight="600" fill="#991B1B">Show Error (422)</text>
+  <text x="405" y="519" text-anchor="middle" font-size="9.5" fill="#B91C1C">ConfigError in UI</text>
+
+  <!-- FlowFinalNode (circle with X) -->
+  <g transform="translate(280, 506)">
+    <circle cx="0" cy="0" r="11" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.8"/>
+    <line x1="-7" y1="-7" x2="7" y2="7" stroke="#DC2626" stroke-width="1.6"/>
+    <line x1="7" y1="-7" x2="-7" y2="7" stroke="#DC2626" stroke-width="1.6"/>
+  </g>
+
+  <!-- A5: JobManager Submit -->
+  <rect x="865" y="482" width="200" height="48" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="965" y="503" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Enqueue Job</text>
+  <text x="965" y="519" text-anchor="middle" font-size="10" fill="#0F766E">202 Accepted {task_id}</text>
+
+  <!-- Fork Bar (JobManager) -->
+  <rect x="885" y="560" width="160" height="6" rx="2" fill="#0F172A"/>
+
+  <!-- Branch 1 (Left): SSE Progress in Flutter UI -->
+  <rect x="305" y="586" width="200" height="48" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="405" y="607" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Watch SSE /events/</text>
+  <text x="405" y="623" text-anchor="middle" font-size="10" fill="#475569">Update progress in UI</text>
+
+  <!-- Branch 2 (Right): Engine Generation & Export -->
+  <rect x="1120" y="556" width="210" height="52" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1225" y="578" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">DataGenerator.save()</text>
+  <text x="1225" y="594" text-anchor="middle" font-size="10" fill="#475569">DAG + spawn shards + 13 formats</text>
+
+  <!-- Decision 3: Scenario Table? (Audit) -->
+  <polygon points="1225,634 1249,658 1225,682 1201,658" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5"/>
+
+  <rect x="1120" y="708" width="210" height="44" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1225" y="728" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">SQLite Audit (audit_dataset)</text>
+  <text x="1225" y="743" text-anchor="middle" font-size="9.5" fill="#0F766E">Replay + leakage + quality-report</text>
+
+  <!-- Join Bar (JobManager) -->
+  <rect x="885" y="772" width="160" height="6" rx="2" fill="#0F172A"/>
+
+  <!-- A7: FastAPI Download Ticket -->
+  <rect x="600" y="752" width="200" height="46" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="700" y="772" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Issue download-ticket</text>
+  <text x="700" y="788" text-anchor="middle" font-size="10" fill="#475569">/download-ticket/{id}/</text>
+
+  <!-- A8: User Saves Export -->
+  <rect x="65" y="752" width="160" height="46" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="145" y="772" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0F172A">Save Files / ZIP</text>
+  <text x="145" y="788" text-anchor="middle" font-size="10" fill="#475569">save_io / save_web</text>
+
+  <!-- Activity Final Node (User) -->
+  <g transform="translate(145, 848)">
+    <circle cx="0" cy="0" r="13" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
+    <circle cx="0" cy="0" r="8" fill="#0F172A"/>
+  </g>
+
+  <!-- ==================== CONTROL FLOWS (Open Arrowheads) ==================== -->
+  <g stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#arrow-open)">
+    <line x1="145" y1="168" x2="145" y2="190"/>
+    <line x1="225" y1="212" x2="379" y2="212"/>
+
+    <!-- Decision 1 -> Tables / Scenarios -->
+    <path d="M 379 212 L 336 212 L 336 274"/>
+    <path d="M 431 212 L 480 212 L 480 274"/>
+
+    <!-- Tables / Scenarios -> Merge 1 -->
+    <path d="M 336 326 L 336 368 L 385 368"/>
+    <path d="M 480 326 L 480 368 L 425 368"/>
+
+    <!-- Merge 1 -> Generate -->
+    <line x1="405" y1="386" x2="405" y2="410"/>
+    <!-- Generate -> Validate -->
+    <line x1="505" y1="432" x2="600" y2="432"/>
+    <!-- Validate -> Decision 2 -->
+    <line x1="700" y1="456" x2="700" y2="482"/>
+
+    <!-- Decision 2: [invalid] -> Error -> FlowFinal -->
+    <line x1="676" y1="506" x2="495" y2="506"/>
+    <line x1="315" y1="506" x2="291" y2="506"/>
+
+    <!-- Decision 2: [valid] -> JobManager -->
+    <line x1="724" y1="506" x2="865" y2="506"/>
+
+    <!-- JobManager -> Fork -->
+    <line x1="965" y1="530" x2="965" y2="560"/>
+
+    <!-- Fork -> SSE (left) & Engine (right) -->
+    <path d="M 920 566 L 920 610 L 505 610"/>
+    <path d="M 1010 566 L 1010 582 L 1120 582"/>
+
+    <!-- Engine -> Decision 3 (Scenario?) -->
+    <line x1="1225" y1="608" x2="1225" y2="634"/>
+    <!-- [scenario] -> Audit -->
+    <line x1="1225" y1="682" x2="1225" y2="708"/>
+    <!-- Audit -> Join -->
+    <path d="M 1225 752 L 1225 775 L 1045 775"/>
+    <!-- [tables] -> Join (bypass Audit) -->
+    <path d="M 1201 658 L 1104 658 L 1104 775 L 1045 775"/>
+    <!-- SSE -> Join -->
+    <path d="M 405 634 L 405 775 L 885 775"/>
+
+    <!-- Join -> Download Ticket -> Save -> ActivityFinal -->
+    <line x1="885" y1="775" x2="800" y2="775"/>
+    <line x1="600" y1="775" x2="225" y2="775"/>
+    <line x1="145" y1="798" x2="145" y2="835"/>
+  </g>
+
+  <!-- Guard Labels -->
+  <g font-size="10.5" font-weight="600" text-anchor="middle">
+    <rect x="284" y="232" width="54" height="16" rx="4" fill="#F8FAFC"/>
+    <text x="311" y="244" fill="#2563EB">[Tables]</text>
+
+    <rect x="466" y="232" width="76" height="16" rx="4" fill="#F8FAFC"/>
+    <text x="504" y="244" fill="#0D9488">[Scenarios]</text>
+
+    <rect x="556" y="496" width="58" height="16" rx="4" fill="#FFFFFF"/>
+    <text x="585" y="508" fill="#DC2626">[invalid]</text>
+
+    <rect x="766" y="496" width="48" height="16" rx="4" fill="#FFFFFF"/>
+    <text x="790" y="508" fill="#0F766E">[valid]</text>
+
+    <rect x="1232" y="686" width="62" height="16" rx="4" fill="#FFFFFF"/>
+    <text x="1263" y="698" fill="#0D9488">[scenario]</text>
+
+    <rect x="1116" y="646" width="50" height="16" rx="4" fill="#FFFFFF"/>
+    <text x="1141" y="658" fill="#475569">[tables]</text>
+  </g>
+</svg>

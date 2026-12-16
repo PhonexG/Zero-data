@@ -15,11 +15,11 @@ No bundled dictionaries, phrase banks, datasets or domain presets. No database s
 | PostgreSQL | **SQL + COPY** | Create related tables and bulk-load them with `psql` |
 | MongoDB | **BSON** | Binary document streams with native ObjectIds, UUIDs and dates |
 
-The format controls storage, **not the meaning or quality of the data**. Procedural generation follows **authored semantics → grammar → complete trajectories → actual-file audit → export**. It does not infer domain knowledge from an arbitrary prose prompt or prove usefulness for LoRA without training/evaluation. Author-supplied literals and grammatical forms are rules, not automatically learned language.
+The format controls storage, **not the meaning or quality of the data**. All **13 export formats** are supported (`csv`, `tsv`, `parquet`, `arrow`, `json`, `jsonl`, `bson`, `sql`, `sqlite`, `graph_jsonl`, `cypher`, `redis_resp`, `custom_text`). Procedural generation follows **authored semantics → grammar → complete trajectories → actual-file audit → export**. It does not infer domain knowledge from an arbitrary prose prompt or prove usefulness for LoRA without training/evaluation. Author-supplied literals and grammatical forms are rules, not automatically learned language.
 
 ## What is included
 
-- **13 statistical distributions**, explained by behaviour: around an average, equal coverage, event counts, lifetimes, probabilities, heavy tails and more.
+- **15 statistical distributions**, explained by behaviour: around an average, equal coverage, event counts, lifetimes, probabilities, heavy tails and more.
 - Typed slots and derived values, compositional/weighted grammar, explicit Unicode forms, guarded state changes, local tool JSON Schemas, negative outcomes and untrusted observations.
 - Separate visible facts and hidden simulation state; requests, targets, history and payloads come from the same semantic plan. New domains require JSON authoring, not Python/Dart branches.
 - Whole-family splits, exact family quotas, finite-capacity errors and deterministic scenario records across worker, chunk and shard changes.
@@ -35,7 +35,7 @@ The format controls storage, **not the meaning or quality of the data**. Procedu
 
 A reviewed synthetic messenger pilot contains **1,152 train / 144 validation / 144 test** records in 330 disjoint families. Its mandatory audit passed, with 41.67% empty memory, 82.35% nonliteral grounded identities and 510/510 distinct action payloads. This is a small authored contract demonstration, not a live MCP-synchronized production dataset.
 
-Generation, buffered writing and replay audit are measured separately. The older fast CSV numbers do **not** measure SFT quality or procedural throughput. Exact model-token budgets and downstream LoRA quality remain unverified. See [performance measurements and limitations](docs/performance.md).
+Generation, buffered writing and replay audit are measured separately. The older fast CSV numbers do **not** measure SFT quality or procedural throughput. Exact model-token budgets and downstream LoRA quality remain unverified. See [performance measurements and limitations](docs/03-architecture/performance.md).
 
 ## Quick start (1-click launch)
 
@@ -91,19 +91,21 @@ nix develop .#backend --command python -m zero_data /tmp/opencode/my-sft.schema.
 nix develop .#backend --command python scripts/audit.py /tmp/opencode/my-sft
 ```
 
-For Flutter pack import, export the same fixture with `--pack-only`, then use **Import rule pack**. For your own domain, start with the [complete JSON contract and authoring example](docs/procedural.md), not a hidden text bank.
+For Flutter pack import, export the same fixture with `--pack-only`, then use **Import rule pack**. For your own domain, start with the [complete JSON contract and authoring example](docs/03-architecture/procedural.md), not a hidden text bank.
 
-Other operating systems, Web development, Docker and direct CLI usage: [user guide](docs/guide.md#running-the-project).
+Other operating systems, Web development, Docker and direct CLI usage: [user guide](docs/03-architecture/guide.md#running-the-project).
 
 ## Documentation map
 
+See [docs/README.md](docs/README.md) for the full documentation index (management, requirements, architecture and UML 2.5 diagrams).
+
 | Document | What it answers |
 | --- | --- |
-| [User guide](docs/guide.md) | Setup, export semantics, complete schema parameters, generator choices, examples, API and troubleshooting |
-| [Procedural contract](docs/procedural.md) | Full rule-pack DSL, slots/visibility, paths, renderers, quotas, examples and actual-file audit |
-| [Procedural design](docs/procedural-design.md) | Design decisions, guarantees and explicit limitations |
-| [Architecture & function reference](docs/architecture.md) | Which module/function owns what, data flow, design rationale and how to extend it |
-| [Performance & large datasets](docs/performance.md) | Reproducible benchmarks, workers vs shards, memory model, disk sizing and billion-row limitations |
+| [User guide](docs/03-architecture/guide.md) | Setup, export semantics, complete schema parameters, generator choices, examples, API and troubleshooting |
+| [Procedural contract](docs/03-architecture/procedural.md) | Full rule-pack DSL, slots/visibility, paths, renderers, quotas, examples and actual-file audit |
+| [Procedural design](docs/03-architecture/procedural-design.md) | Design decisions, guarantees and explicit limitations |
+| [Architecture & function reference](docs/03-architecture/architecture.md) | Which module/function owns what, data flow, design rationale and how to extend it |
+| [Performance & large datasets](docs/03-architecture/performance.md) | Reproducible benchmarks, workers vs shards, memory model, disk sizing and billion-row limitations |
 
 ## Clean repository structure
 
@@ -135,7 +137,7 @@ nix develop .#backend --command python scripts/workspace.py clean
 
 ## Model settings & safety
 
-Configure `ZDG_LLM_BASE_URL` and `ZDG_LLM_MODEL` only when using a model. The optional provider key is `ZDG_LLM_API_KEY`. See [deploy/docker/.env.example](deploy/docker/.env.example) and [model/retrieval guidance](docs/guide.md#models-and-document-retrieval).
+Configure `ZDG_LLM_BASE_URL` and `ZDG_LLM_MODEL` only when using a model. The optional provider key is `ZDG_LLM_API_KEY`. See [deploy/docker/.env.example](deploy/docker/.env.example) and [model/retrieval guidance](docs/03-architecture/guide.md#models-and-document-retrieval).
 
 Regular Python startup reads the process environment; **it does not automatically load `.env`**. Docker Compose reads `.env` for substitution. Keep actual credentials out of schemas and source control. Model previews can cost money and send retrieved document fragments to your provider.
 

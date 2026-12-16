@@ -115,6 +115,7 @@ class ZeroApi {
     String path, [
     Object? body,
     CancelToken? cancelToken,
+    Duration timeout = const Duration(seconds: 180),
   ]) async {
     if (cancelToken?.isCancelled == true) throw const CancelledException();
     final useEphemeral = cancelToken != null && !_customClient;
@@ -125,10 +126,8 @@ class ZeroApi {
     try {
       final response = await client
           .send(_request(method, path, body))
-          .timeout(const Duration(seconds: 180));
-      final text = await response.stream.bytesToString().timeout(
-        const Duration(seconds: 180),
-      );
+          .timeout(timeout);
+      final text = await response.stream.bytesToString().timeout(timeout);
       if (cancelToken?.isCancelled == true) throw const CancelledException();
       Object? data;
       try {
@@ -176,6 +175,102 @@ class ZeroApi {
       List<Json>.from(await call('GET', 'tasks/'));
   Future<List<Json>> sources() async =>
       List<Json>.from(await call('GET', 'sources/'));
+
+  Future<Json> preview(
+    Json config,
+    int rows, [
+    CancelToken? cancelToken,
+  ]) async =>
+      (await call(
+            'POST',
+            'preview/',
+            {'config': config, 'rows': rows},
+            cancelToken,
+            const Duration(seconds: 25),
+          ))
+          as Json;
+
+  Future<Json> inferSchema({
+    required String filename,
+    String? content,
+    String? contentBase64,
+    String? projectName,
+  }) async {
+    final body = <String, dynamic>{
+      'filename': filename,
+      'content': ?content,
+      'content_base64': ?contentBase64,
+      if (projectName != null && projectName.isNotEmpty)
+        'project_name': projectName,
+    };
+    return (await call(
+          'POST',
+          'schema/infer/',
+          body,
+          null,
+          const Duration(seconds: 60),
+        ))
+        as Json;
+  }
+
+  Future<Json> localAiStatus() async =>
+      (await call(
+            'GET',
+            'ai/local/status/',
+            null,
+            null,
+            const Duration(seconds: 15),
+          ))
+          as Json;
+
+  Future<Json> startLocalAi(String preset) async =>
+      (await call(
+            'POST',
+            'ai/local/start/',
+            {'preset': preset},
+            null,
+            const Duration(seconds: 120),
+          ))
+          as Json;
+
+  Future<Json> stopLocalAi() async =>
+      (await call(
+            'POST',
+            'ai/local/stop/',
+            null,
+            null,
+            const Duration(seconds: 20),
+          ))
+          as Json;
+
+  Future<List<String>> expandPhrasings({
+    required String intent,
+    required List<String> examples,
+    String language = 'en',
+    int count = 20,
+  }) async {
+    final dynamic res = await call(
+      'POST',
+      'ai/expand-phrasings/',
+      {
+        'intent': intent,
+        'examples': examples,
+        'language': language,
+        'count': count,
+      },
+      null,
+      const Duration(seconds: 90),
+    );
+    final raw = res is List
+        ? res
+        : res is Json
+        ? (res['phrasings'] ?? res['variants'] ?? res['items'] ?? const [])
+        : const [];
+    return [
+      for (final item in (raw is List ? raw : const []))
+        if (item != null && '$item'.trim().isNotEmpty) '$item'.trim(),
+    ];
+  }
 
   Stream<Json> taskEvents(String taskId) async* {
     final client = _customClient ? _client : http.Client();

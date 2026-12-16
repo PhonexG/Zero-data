@@ -199,9 +199,9 @@ const generators = [
     defaults: {
       'baseline': 100.0,
       'trend': 0.1,
-      'amplitude': 10.0,
-      'period': 24,
-      'ar': 0.6,
+      'seasonality_amplitude': 10.0,
+      'seasonality_period': 24,
+      'ar1': 0.6,
       'noise_std': 2.0,
       'precision': 3,
     },
@@ -363,7 +363,7 @@ const generators = [
     defaults: {
       'min_items': 1,
       'max_items': 4,
-      'element': {
+      'item': {
         'generator': 'normal',
         'type': 'float',
         'params': {'mean': 10, 'std_dev': 2},
@@ -542,7 +542,7 @@ Map<String, dynamic> _baseScaffold({
   'version': 2,
   'project_name': 'dataset',
   'format': format,
-  'seed': 42,
+  'seed': null,
   'chunk_size': 100000,
   'workers': 0,
   'rows_per_file': 0,
@@ -720,7 +720,7 @@ final structuralArchetypes = [
                 'start': '2025-01-01T00:00:00',
                 'end': '2025-12-31T23:59:59',
                 'mode': 'poisson_monotonic',
-                'rate_per_second': 0.01,
+                'rate_per_hour': 36.0,
               },
               'edge_cases': <String, dynamic>{},
             },
@@ -731,9 +731,9 @@ final structuralArchetypes = [
               'params': {
                 'baseline': 100.0,
                 'trend': 0.05,
-                'amplitude': 12.0,
-                'period': 24,
-                'ar': 0.7,
+                'seasonality_amplitude': 12.0,
+                'seasonality_period': 24,
+                'ar1': 0.7,
                 'noise_std': 2.0,
                 'precision': 3,
               },
@@ -793,7 +793,7 @@ final structuralArchetypes = [
               'params': {
                 'min_items': 1,
                 'max_items': 4,
-                'element': {
+                'item': {
                   'generator': 'normal',
                   'type': 'float',
                   'params': {'mean': 10, 'std_dev': 2, 'precision': 2},
@@ -807,21 +807,101 @@ final structuralArchetypes = [
     ),
   ),
   ArchetypeInfo(
-    'sft_react',
-    'SFT / ReAct / DPO Scaffold',
-    'SFT / ReAct / DPO скелет',
-    Icons.psychology_outlined,
+    'sft_qa',
+    'SFT Q&A Assistant',
+    'SFT Питання-Відповідь',
+    Icons.question_answer_outlined,
     () => _baseScaffold(
       format: 'jsonl',
       rulePacks: {
-        'custom': {
+        'qa_assistant': {
           'version': 1,
-          'name': 'custom',
-          'slots': <String, dynamic>{},
-          'rules': <String, dynamic>{},
-          'paths': <dynamic>[],
+          'name': 'qa_assistant',
+          'description':
+              'Grounded Q&A assistant instruction-tuning starter pack.',
+          'slots': {
+            'topic': {
+              'type': 'string',
+              'choices': [
+                'billing',
+                'shipping',
+                'warranty',
+                'returns',
+                'accounts',
+              ],
+            },
+            'ticket_id': {
+              'type': 'string',
+              'identifier': {
+                'prefix': 'TKT-',
+                'alphabet': '0123456789',
+                'length': 5,
+              },
+            },
+          },
+          'rules': {
+            'ask_prefix': {
+              'choose': [
+                'Please explain',
+                'Can you clarify',
+                'I need help with',
+                'What is the policy for',
+              ],
+            },
+            'answer_opening': {
+              'choose': [
+                'Regarding',
+                'Here is the summary for',
+                'For your request on',
+              ],
+            },
+          },
+          'paths': [
+            {
+              'id': 'qa_direct',
+              'family': 'support_qa',
+              'family_key': ['topic', 'ticket_id'],
+              'bucket': 'general_qa',
+              'weight': 1,
+              'request_facts': {
+                'topic': {'slot': 'topic'},
+                'ticket_id': {'slot': 'ticket_id'},
+              },
+              'request': {
+                'concat': [
+                  {'ref': 'ask_prefix'},
+                  ' ',
+                  {'fact': 'topic'},
+                  ' for reference ',
+                  {'fact': 'ticket_id'},
+                  '.',
+                ],
+              },
+              'steps': [
+                {
+                  'id': 'answer',
+                  'terminal': true,
+                  'target': {
+                    'final_answer': {
+                      'concat': [
+                        {'ref': 'answer_opening'},
+                        ' ',
+                        {'fact': 'topic'},
+                        ' (',
+                        {'fact': 'ticket_id'},
+                        '): check your account dashboard or contact support with this reference code.',
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
           'tools': <String, dynamic>{},
-          'profile': <String, dynamic>{'kind': 'qwen-react', 'system': ''},
+          'profile': <String, dynamic>{
+            'kind': 'messages',
+            'system': 'You are a concise, accurate support assistant.',
+          },
           'quality': <String, dynamic>{'strict': true},
           'provenance': <String, dynamic>{},
         },
@@ -829,7 +909,267 @@ final structuralArchetypes = [
       tables: [
         {
           'name': 'training',
-          'scenario': {'pack': 'custom', 'families': 100, 'variants': 1},
+          'scenario': {'pack': 'qa_assistant', 'families': 100, 'variants': 1},
+        },
+      ],
+    ),
+  ),
+  ArchetypeInfo(
+    'sft_react',
+    'Tool-Calling / ReAct',
+    'Виклик інструментів / ReAct',
+    Icons.psychology_outlined,
+    () => _baseScaffold(
+      format: 'jsonl',
+      rulePacks: {
+        'react_orders': {
+          'version': 1,
+          'name': 'react_orders',
+          'description':
+              'Two-step tool-calling ReAct trajectory with grounded arguments and observation reveal.',
+          'slots': {
+            'order_id': {
+              'type': 'string',
+              'identifier': {
+                'prefix': 'ORD-',
+                'alphabet': '0123456789',
+                'length': 6,
+              },
+            },
+            'status': {
+              'type': 'string',
+              'choices': ['processing', 'shipped', 'in_transit', 'delivered'],
+            },
+          },
+          'rules': {
+            'ask_order': {
+              'choose': [
+                'Check status for order ',
+                'Where is my order ',
+                'Look up order ',
+                'Give me an update on order ',
+              ],
+            },
+            'status_reply': {
+              'choose': ['Order ', 'Your order ', 'The status of order '],
+            },
+          },
+          'tools': {
+            'get_order': {
+              'description': 'Look up the current status of an order by ID.',
+              'input': {
+                'type': 'object',
+                'properties': {
+                  'order_id': {'type': 'string'},
+                },
+                'required': ['order_id'],
+                'additionalProperties': false,
+              },
+              'observation': {
+                'type': 'object',
+                'properties': {
+                  'order_id': {'type': 'string'},
+                  'status': {'type': 'string'},
+                },
+                'required': ['order_id', 'status'],
+                'additionalProperties': false,
+              },
+              'grounded_args': ['order_id'],
+            },
+          },
+          'paths': [
+            {
+              'id': 'lookup_order',
+              'family': 'order_lookup',
+              'family_key': ['order_id', 'status'],
+              'bucket': 'tool_lookup',
+              'weight': 1,
+              'request_facts': {
+                'order_id': {'slot': 'order_id'},
+              },
+              'request': {
+                'concat': [
+                  {'ref': 'ask_order'},
+                  {'fact': 'order_id'},
+                  '.',
+                ],
+              },
+              'steps': [
+                {
+                  'id': 'call_get_order',
+                  'terminal': false,
+                  'thought': {
+                    'concat': [
+                      'Look up order ',
+                      {'fact': 'order_id'},
+                      ' using get_order.',
+                    ],
+                  },
+                  'target': {
+                    'tool': 'get_order',
+                    'args': {
+                      'object': {
+                        'order_id': {'fact': 'order_id'},
+                      },
+                    },
+                  },
+                  'observation': {
+                    'object': {
+                      'order_id': {'fact': 'order_id'},
+                      'status': {'slot': 'status'},
+                    },
+                  },
+                  'reveal': {
+                    'status': {'slot': 'status'},
+                  },
+                },
+                {
+                  'id': 'report_status',
+                  'terminal': true,
+                  'thought': {
+                    'concat': [
+                      'Order ',
+                      {'fact': 'order_id'},
+                      ' has status ',
+                      {'fact': 'status'},
+                      '.',
+                    ],
+                  },
+                  'target': {
+                    'final_answer': {
+                      'concat': [
+                        {'ref': 'status_reply'},
+                        {'fact': 'order_id'},
+                        ' is currently ',
+                        {'fact': 'status'},
+                        '.',
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+          'profile': <String, dynamic>{
+            'kind': 'qwen-react',
+            'system': {
+              'concat': [
+                'You are a tool-calling assistant. Available tools: ',
+                {'meta': 'tools'},
+              ],
+            },
+          },
+          'quality': <String, dynamic>{'strict': true},
+          'provenance': <String, dynamic>{},
+        },
+      },
+      tables: [
+        {
+          'name': 'training',
+          'scenario': {'pack': 'react_orders', 'families': 100, 'variants': 1},
+        },
+      ],
+    ),
+  ),
+  ArchetypeInfo(
+    'dpo_pref',
+    'DPO Preference Pairs',
+    'DPO Пари (chosen/rejected)',
+    Icons.compare_arrows_outlined,
+    () => _baseScaffold(
+      format: 'jsonl',
+      rulePacks: {
+        'dpo_support': {
+          'version': 1,
+          'name': 'dpo_support',
+          'description':
+              'Preference pairs with grounded chosen answers and unhelpful rejected responses.',
+          'slots': {
+            'item_code': {
+              'type': 'string',
+              'identifier': {
+                'prefix': 'SKU-',
+                'alphabet': '0123456789',
+                'length': 5,
+              },
+            },
+            'category': {
+              'type': 'string',
+              'choices': ['electronics', 'apparel', 'home', 'books'],
+            },
+          },
+          'rules': {
+            'ask_item': {
+              'choose': [
+                'Can I return item ',
+                'What is the return policy for ',
+                'How do returns work for ',
+              ],
+            },
+            'chosen_prefix': {
+              'choose': ['Yes, for ', 'Certainly — for '],
+            },
+            'rejected_reply': {
+              'choose': [
+                'I do not know anything about that item.',
+                'Please search online yourself.',
+                'Returns are impossible.',
+              ],
+            },
+          },
+          'paths': [
+            {
+              'id': 'return_policy_dpo',
+              'family': 'returns_pref',
+              'family_key': ['category', 'item_code'],
+              'bucket': 'policy_pref',
+              'weight': 1,
+              'request_facts': {
+                'item_code': {'slot': 'item_code'},
+                'category': {'slot': 'category'},
+              },
+              'request': {
+                'concat': [
+                  {'ref': 'ask_item'},
+                  {'fact': 'item_code'},
+                  ' in ',
+                  {'fact': 'category'},
+                  '?',
+                ],
+              },
+              'steps': [
+                {
+                  'id': 'respond',
+                  'terminal': true,
+                  'target': {
+                    'final_answer': {
+                      'concat': [
+                        {'ref': 'chosen_prefix'},
+                        {'fact': 'category'},
+                        ' item ',
+                        {'fact': 'item_code'},
+                        ', standard 30-day returns apply with your receipt.',
+                      ],
+                    },
+                  },
+                  'rejected': {'ref': 'rejected_reply'},
+                },
+              ],
+            },
+          ],
+          'tools': <String, dynamic>{},
+          'profile': <String, dynamic>{
+            'kind': 'dpo',
+            'system': 'You are a helpful, accurate customer support assistant.',
+          },
+          'quality': <String, dynamic>{'strict': true},
+          'provenance': <String, dynamic>{},
+        },
+      },
+      tables: [
+        {
+          'name': 'training',
+          'scenario': {'pack': 'dpo_support', 'families': 100, 'variants': 1},
         },
       ],
     ),

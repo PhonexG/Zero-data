@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import math
+import secrets
 import string
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -137,6 +138,9 @@ def _nested_values(
 class DataGenerator:
     def __init__(self, config: dict, *, max_rows: int = 1_000_000_000):
         self.config = normalize_config(config, max_rows=max_rows)
+        self.effective_seed: int = (
+            secrets.randbelow(2**53) if self.config["seed"] is None else self.config["seed"]
+        )
         self.tables = self.config["tables"]
         self.table_map = {t["name"]: t for t in self.tables}
         self._cholesky = {t["name"]: cholesky_factor(t) for t in self.tables}
@@ -146,7 +150,7 @@ class DataGenerator:
         from zero_data.procedural.runtime import PackRuntime, ScenarioRuntime
 
         self.rule_packs = {
-            name: PackRuntime(pack, self.config["seed"])
+            name: PackRuntime(pack, self.effective_seed)
             for name, pack in self.config.get("rule_packs", {}).items()
         }
         self.scenarios = {
@@ -227,7 +231,7 @@ class DataGenerator:
         paired_fk_indices: dict[str, np.ndarray] | None = None,
     ) -> np.ndarray:
         count, generator, params = len(indices), field["generator"], field["params"]
-        seed = stable_seed(self.config["seed"], table["name"], field["name"])
+        seed = stable_seed(self.effective_seed, table["name"], field["name"])
         if generator in {"sequence", "uuid", "objectid", "hash"}:
             return key_values(field, indices, seed)
         if generator == "foreign_key":
@@ -235,7 +239,7 @@ class DataGenerator:
             parent_field = next(
                 f for f in parent["fields"] if f["name"] == params.get("parent_field", "id")
             )
-            parent_seed = stable_seed(self.config["seed"], parent["name"], parent_field["name"])
+            parent_seed = stable_seed(self.effective_seed, parent["name"], parent_field["name"])
             if paired_fk_indices and field["name"] in paired_fk_indices:
                 parent_indices = paired_fk_indices[field["name"]]
                 return key_values(parent_field, parent_indices, parent_seed)
@@ -391,7 +395,7 @@ class DataGenerator:
                     "rows_count"
                 ]
                 cap = size_a * size_b
-                seed = stable_seed(table_self.config["seed"], table["name"], fn1, fn2)
+                seed = stable_seed(table_self.effective_seed, table["name"], fn1, fn2)
                 mult = seed % cap or 1
                 while math.gcd(mult, cap) != 1:
                     mult = (mult + 1) % cap or 1
@@ -417,7 +421,7 @@ class DataGenerator:
                 for field in table["fields"]
             }
         indices = np.arange(row_offset, row_offset + count, dtype=np.int64)
-        seed = stable_seed(self.config["seed"], table["name"], row_offset)
+        seed = stable_seed(self.effective_seed, table["name"], row_offset)
         quantiles = marginals(
             table, count, np.random.default_rng(seed), cached=self._cholesky.get(table["name"])
         )

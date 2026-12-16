@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1020" width="1440" height="1020" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-inherit" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+    </marker>
+    <marker id="diamond-comp" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="12" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 1 5 L 7 1 L 13 5 L 7 9 z" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+    </marker>
+    <marker id="diamond-agg" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="12" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 1 5 L 7 1 L 13 5 L 7 9 z" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1440" height="1020" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — Class Diagram</text>
+  <text x="40" y="62" font-size="13" fill="#475569">UML 2.5 · Package Containment, Abstract BaseExporter (Italic), Composition vs Aggregation, Exact Python Symbols</text>
+
+  <!-- ==================== PACKAGE: zero_data.server ==================== -->
+  <g id="pkg-server">
+    <path d="M 40 86 L 180 86 L 190 108 L 40 108 z" fill="#EFF6FF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="40" y="108" width="320" height="196" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="52" y="102" font-size="12" font-weight="700" fill="#1E3A8A">zero_data.server</text>
+
+    <!-- ApiRequest -->
+    <rect x="60" y="124" width="280" height="58" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+    <text x="200" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">ApiRequest</text>
+    <line x1="60" y1="150" x2="340" y2="150" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="68" y="166" font-size="11" fill="#334155">+ model_config: ConfigDict (extra="forbid")</text>
+
+    <!-- Subclasses -->
+    <rect x="60" y="214" width="132" height="72" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.3"/>
+    <text x="126" y="232" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">PreviewRequest</text>
+    <line x1="60" y1="239" x2="192" y2="239" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="66" y="255" font-size="10.5" fill="#334155">+ config: dict</text>
+    <text x="66" y="271" font-size="10.5" fill="#334155">+ rows: int</text>
+
+    <rect x="208" y="214" width="132" height="72" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.3"/>
+    <text x="274" y="232" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">PromptRequest</text>
+    <line x1="208" y1="239" x2="340" y2="239" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="214" y="255" font-size="10.5" fill="#334155">+ prompt: str</text>
+    <text x="214" y="271" font-size="10.5" fill="#334155">+ options: ModelOptions</text>
+
+    <!-- Generalization -->
+    <path d="M 126 214 L 126 198 L 200 198 L 200 182" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-inherit)"/>
+    <path d="M 274 214 L 274 198 L 200 198 L 200 182" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-inherit)"/>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.jobs ==================== -->
+  <g id="pkg-jobs">
+    <path d="M 400 86 L 535 86 L 545 108 L 400 108 z" fill="#EFF6FF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="400" y="108" width="330" height="196" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="412" y="102" font-size="12" font-weight="700" fill="#1E3A8A">zero_data.jobs</text>
+
+    <!-- JobManager -->
+    <rect x="418" y="124" width="294" height="164" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.6"/>
+    <text x="565" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">JobManager</text>
+    <line x1="418" y1="150" x2="712" y2="150" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="426" y="166" font-size="11" fill="#334155">- root: Path</text>
+    <text x="426" y="182" font-size="11" fill="#334155">- pool: ThreadPoolExecutor</text>
+    <text x="426" y="198" font-size="11" fill="#334155">- jobs: dict[str, dict]</text>
+    <line x1="418" y1="208" x2="712" y2="208" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="426" y="224" font-size="11" fill="#0F172A">+ submit(config: dict): str</text>
+    <text x="426" y="240" font-size="11" fill="#0F172A">+ status(task_id: str): dict</text>
+    <text x="426" y="256" font-size="11" fill="#0F172A">+ cancel(task_id: str): bool</text>
+    <text x="426" y="272" font-size="11" fill="#0F172A">+ cleanup(): void</text>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.ai ==================== -->
+  <g id="pkg-ai">
+    <path d="M 780 86 L 905 86 L 915 108 L 780 108 z" fill="#FFFBEB" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="780" y="108" width="620" height="196" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="792" y="102" font-size="12" font-weight="700" fill="#B45309">zero_data.ai</text>
+
+    <!-- DocumentStore -->
+    <rect x="798" y="124" width="268" height="164" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+    <text x="932" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">DocumentStore</text>
+    <line x1="798" y1="150" x2="1066" y2="150" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="806" y="166" font-size="11" fill="#334155">- root: Path</text>
+    <text x="806" y="182" font-size="11" fill="#334155">- avgdl: float</text>
+    <text x="806" y="198" font-size="11" fill="#334155">- idf: dict[str, float]</text>
+    <line x1="798" y1="208" x2="1066" y2="208" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="806" y="224" font-size="11" fill="#0F172A">+ add(name: str, text: str): dict</text>
+    <text x="806" y="240" font-size="11" fill="#0F172A">+ search(query: str, top_k: int): list[dict]</text>
+    <text x="806" y="256" font-size="11" fill="#0F172A">+ delete(source_id: str): bool</text>
+
+    <!-- ConfigAssistant -->
+    <rect x="1104" y="124" width="278" height="164" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6"/>
+    <text x="1243" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">ConfigAssistant</text>
+    <text x="1243" y="156" text-anchor="middle" font-size="10.5" fill="#B45309">(alias: AIOperator)</text>
+    <line x1="1104" y1="164" x2="1382" y2="164" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1112" y="180" font-size="11" fill="#334155">- base_url: str</text>
+    <text x="1112" y="196" font-size="11" fill="#334155">- model: str</text>
+    <text x="1112" y="212" font-size="11" fill="#334155">- timeout: float</text>
+    <line x1="1104" y1="222" x2="1382" y2="222" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1112" y="238" font-size="11" fill="#0F172A">+ check_status(): dict</text>
+    <text x="1112" y="254" font-size="11" fill="#0F172A">+ generate_config(prompt: str): dict</text>
+
+    <!-- Aggregation: ConfigAssistant o-> DocumentStore -->
+    <line x1="1104" y1="206" x2="1066" y2="206" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-agg)" marker-end="url(#arrow-open)"/>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.schema ==================== -->
+  <g id="pkg-schema">
+    <path d="M 40 344 L 185 344 L 195 366 L 40 366 z" fill="#EFF6FF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="40" y="366" width="320" height="224" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="52" y="360" font-size="12" font-weight="700" fill="#1E3A8A">zero_data.schema</text>
+
+    <!-- SchemaContract -->
+    <rect x="60" y="382" width="280" height="124" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+    <text x="200" y="397" text-anchor="middle" font-size="10.5" fill="#475569">«utility»</text>
+    <text x="200" y="412" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">SchemaContract</text>
+    <line x1="60" y1="420" x2="340" y2="420" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="68" y="436" font-size="11" fill="#334155">+ TYPES: set (9) · FORMATS: set (13)</text>
+    <text x="68" y="452" font-size="11" fill="#334155">+ DISTRIBUTIONS: set (15) · GENERATORS: set (33)</text>
+    <line x1="60" y1="462" x2="340" y2="462" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="68" y="478" font-size="11" fill="#0F172A">+ normalize_config(config: dict): dict</text>
+    <text x="68" y="494" font-size="11" fill="#0F172A">+ normalize_llm(options: dict): dict</text>
+
+    <!-- ConfigError -->
+    <rect x="60" y="520" width="280" height="54" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="200" y="535" text-anchor="middle" font-size="10.5" fill="#475569">«exception»</text>
+    <text x="200" y="550" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">ConfigError</text>
+    <line x1="60" y1="556" x2="340" y2="556" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="68" y="569" font-size="10.5" fill="#334155">+ errors: list[str]</text>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.engine ==================== -->
+  <g id="pkg-engine">
+    <path d="M 400 344 L 545 344 L 555 366 L 400 366 z" fill="#EFF6FF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="400" y="366" width="350" height="224" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="412" y="360" font-size="12" font-weight="700" fill="#1E3A8A">zero_data.engine</text>
+
+    <!-- DataGenerator -->
+    <rect x="418" y="382" width="314" height="146" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+    <text x="575" y="400" text-anchor="middle" font-size="13" font-weight="700" fill="#0F172A">DataGenerator</text>
+    <line x1="418" y1="408" x2="732" y2="408" stroke="#93C5FD" stroke-width="1"/>
+    <text x="426" y="424" font-size="11" fill="#334155">- config: dict</text>
+    <text x="426" y="440" font-size="11" fill="#334155">- tables: list[dict]</text>
+    <line x1="418" y1="450" x2="732" y2="450" stroke="#93C5FD" stroke-width="1"/>
+    <text x="426" y="466" font-size="11" fill="#0F172A">+ generate_columns(table, count, offset): dict</text>
+    <text x="426" y="482" font-size="11" fill="#0F172A">+ generate_chunk(table, count, offset): list[dict]</text>
+    <text x="426" y="498" font-size="11" fill="#0F172A">+ preview(rows: int): dict</text>
+    <text x="426" y="514" font-size="11" fill="#0F172A">+ save(output_dir: Path): list[Path]</text>
+
+    <!-- GenerationCancelled -->
+    <rect x="418" y="538" width="314" height="38" fill="#FFFFFF" stroke="#64748B" stroke-width="1.3"/>
+    <text x="575" y="553" text-anchor="middle" font-size="10.5" fill="#475569">«exception»</text>
+    <text x="575" y="568" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">GenerationCancelled</text>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.procedural ==================== -->
+  <g id="pkg-procedural">
+    <path d="M 790 344 L 960 344 L 970 366 L 790 366 z" fill="#F0FDFA" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="790" y="366" width="610" height="224" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="802" y="360" font-size="12" font-weight="700" fill="#0F766E">zero_data.procedural</text>
+
+    <!-- PackRuntime -->
+    <rect x="808" y="382" width="268" height="84" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5"/>
+    <text x="942" y="400" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">PackRuntime</text>
+    <line x1="808" y1="408" x2="1076" y2="408" stroke="#99F6E4" stroke-width="1"/>
+    <text x="816" y="424" font-size="11" fill="#334155">- pack_hash: str</text>
+    <line x1="808" y1="432" x2="1076" y2="432" stroke="#99F6E4" stroke-width="1"/>
+    <text x="816" y="448" font-size="11" fill="#0F172A">+ grammar(rule, idx, bindings): str</text>
+
+    <!-- ScenarioRuntime -->
+    <rect x="808" y="486" width="268" height="88" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.5"/>
+    <text x="942" y="504" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">ScenarioRuntime</text>
+    <line x1="808" y1="512" x2="1076" y2="512" stroke="#99F6E4" stroke-width="1"/>
+    <line x1="808" y1="524" x2="1076" y2="524" stroke="#99F6E4" stroke-width="1"/>
+    <text x="816" y="542" font-size="11" fill="#0F172A">+ record(index: int): dict</text>
+    <text x="816" y="558" font-size="11" fill="#0F172A">+ preview(rows: int): list[dict]</text>
+
+    <!-- Compiler -->
+    <rect x="1126" y="382" width="256" height="84" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.4"/>
+    <text x="1254" y="400" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">Compiler</text>
+    <line x1="1126" y1="408" x2="1382" y2="408" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1134" y="426" font-size="11" fill="#0F172A">+ compile(expr: Any): Node</text>
+    <text x="1134" y="444" font-size="11" fill="#0F172A">+ evaluate(ctx: Context): Any</text>
+
+    <!-- ScenarioPlan -->
+    <rect x="1126" y="486" width="256" height="88" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.4"/>
+    <text x="1254" y="504" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">ScenarioPlan</text>
+    <line x1="1126" y1="512" x2="1382" y2="512" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1134" y="528" font-size="11" fill="#334155">+ total_rows: int</text>
+    <line x1="1126" y1="536" x2="1382" y2="536" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1134" y="552" font-size="11" fill="#0F172A">+ address(index: int): tuple</text>
+    <text x="1134" y="568" font-size="11" fill="#0F172A">+ summary(): dict</text>
+
+    <!-- Intra-package relationships -->
+    <line x1="1076" y1="424" x2="1126" y2="424" stroke="#475569" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+    <line x1="1076" y1="530" x2="1126" y2="530" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-comp)" marker-end="url(#arrow-open)"/>
+  </g>
+
+  <!-- ==================== PACKAGE: zero_data.export & exporters ==================== -->
+  <g id="pkg-exporters">
+    <path d="M 40 626 L 260 626 L 270 648 L 40 648 z" fill="#EFF6FF" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="40" y="648" width="1360" height="332" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5" filter="url(#shadow)"/>
+    <text x="52" y="642" font-size="12" font-weight="700" fill="#1E3A8A">zero_data.export &amp; zero_data.exporters (13 Formats)</text>
+
+    <!-- BatchWriter -->
+    <rect x="64" y="672" width="276" height="126" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+    <text x="202" y="690" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">BatchWriter</text>
+    <line x1="64" y1="698" x2="340" y2="698" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="72" y="714" font-size="11" fill="#334155">- table: dict</text>
+    <text x="72" y="730" font-size="11" fill="#334155">- config: dict</text>
+    <line x1="64" y1="740" x2="340" y2="740" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="72" y="756" font-size="11" fill="#0F172A">+ write(columns: dict): void</text>
+    <text x="72" y="772" font-size="11" fill="#0F172A">+ close(): void</text>
+    <text x="72" y="788" font-size="10.5" fill="#475569">+ get_exporter(fmt: str): ExporterProtocol</text>
+
+    <!-- Abstract ExporterProtocol (Duck-typed streaming protocol in exporters/) -->
+    <rect x="440" y="672" width="380" height="122" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+    <text x="630" y="688" text-anchor="middle" font-size="10.5" fill="#1E40AF">«protocol»</text>
+    <text x="630" y="704" text-anchor="middle" font-size="13" font-weight="700" font-style="italic" fill="#0F172A">ExporterProtocol</text>
+    <line x1="440" y1="712" x2="820" y2="712" stroke="#93C5FD" stroke-width="1"/>
+    <line x1="440" y1="724" x2="820" y2="724" stroke="#93C5FD" stroke-width="1"/>
+    <text x="450" y="742" font-size="11" font-style="italic" fill="#0F172A">+ write_header(stream, table, config): void</text>
+    <text x="450" y="760" font-size="11" font-style="italic" fill="#0F172A">+ write_batch(stream, cols, table, cfg, first): void</text>
+    <text x="450" y="778" font-size="11" font-style="italic" fill="#0F172A">+ write_footer(stream, table, config): void</text>
+
+    <!-- Aggregation: BatchWriter o-> BaseExporter -->
+    <line x1="340" y1="728" x2="440" y2="728" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-agg)" marker-end="url(#arrow-open)"/>
+
+    <!-- Concrete Exporters (6 clean boxes along bottom) -->
+    <rect x="64" y="848" width="196" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="162" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">CsvExporter</text>
+    <line x1="64" y1="874" x2="260" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="72" y="890" font-size="10.5" fill="#475569">Formats: csv, tsv</text>
+    <line x1="64" y1="898" x2="260" y2="898" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="72" y="914" font-size="10.5" fill="#0F172A">+ write_header(...)</text>
+    <text x="72" y="930" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+
+    <rect x="280" y="848" width="212" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="386" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">Parquet / ArrowExporter</text>
+    <line x1="280" y1="874" x2="492" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="288" y="890" font-size="10.5" fill="#475569">Formats: parquet, arrow</text>
+    <line x1="280" y1="898" x2="492" y2="898" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="288" y="914" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+    <text x="288" y="930" font-size="10.5" fill="#0F172A">+ close(...)</text>
+
+    <rect x="512" y="848" width="196" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="610" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">JsonExporter</text>
+    <line x1="512" y1="874" x2="708" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="520" y="890" font-size="10.5" fill="#475569">Formats: json, jsonl</text>
+    <line x1="512" y1="898" x2="708" y2="898" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="520" y="914" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+    <text x="520" y="930" font-size="10.5" fill="#0F172A">+ close(...)</text>
+
+    <rect x="728" y="848" width="184" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="820" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">BsonExporter</text>
+    <line x1="728" y1="874" x2="912" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="736" y="890" font-size="10.5" fill="#475569">Format: bson</text>
+    <line x1="728" y1="898" x2="912" y2="898" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="736" y="914" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+
+    <rect x="932" y="848" width="204" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="1034" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">Sql / SqliteExporter</text>
+    <line x1="932" y1="874" x2="1136" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="940" y="890" font-size="10.5" fill="#475569">Formats: sql, sqlite</text>
+    <line x1="932" y1="898" x2="1136" y2="898" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="940" y="914" font-size="10.5" fill="#0F172A">+ write_header(...)</text>
+    <text x="940" y="930" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+
+    <rect x="1156" y="848" width="220" height="108" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+    <text x="1266" y="866" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">SpecializedExporters</text>
+    <line x1="1156" y1="874" x2="1376" y2="874" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1164" y="890" font-size="10.5" fill="#475569">graph_jsonl, cypher, redis_resp,</text>
+    <text x="1164" y="904" font-size="10.5" fill="#475569">custom_text</text>
+    <line x1="1156" y1="912" x2="1376" y2="912" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1164" y="930" font-size="10.5" fill="#0F172A">+ write_batch(...)</text>
+
+    <!-- Inheritance / Realization orthogonal bus to BaseExporter -->
+    <g stroke="#334155" stroke-width="1.3" fill="none">
+      <line x1="162" y1="848" x2="162" y2="818"/>
+      <line x1="386" y1="848" x2="386" y2="818"/>
+      <line x1="610" y1="848" x2="610" y2="818"/>
+      <line x1="820" y1="848" x2="820" y2="818"/>
+      <line x1="1034" y1="848" x2="1034" y2="818"/>
+      <line x1="1266" y1="848" x2="1266" y2="818"/>
+      <line x1="162" y1="818" x2="1266" y2="818"/>
+      <line x1="630" y1="818" x2="630" y2="794" marker-end="url(#arrow-inherit)"/>
+    </g>
+  </g>
+
+  <!-- ==================== INTER-PACKAGE RELATIONSHIPS ==================== -->
+  <!-- JobManager o-> DocumentStore (Aggregation) -->
+  <line x1="712" y1="206" x2="798" y2="206" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-agg)" marker-end="url(#arrow-open)"/>
+
+  <!-- JobManager ..> DataGenerator («create») -->
+  <line x1="565" y1="288" x2="565" y2="382" stroke="#475569" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#arrow-open)"/>
+  <rect x="530" y="314" width="70" height="16" rx="4" fill="#F8FAFC"/>
+  <text x="565" y="326" text-anchor="middle" font-size="10.5" font-weight="600" fill="#2563EB">«create»</text>
+
+  <!-- DataGenerator ..> SchemaContract («use») -->
+  <line x1="418" y1="444" x2="340" y2="444" stroke="#475569" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#arrow-open)"/>
+  <rect x="358" y="426" width="44" height="16" rx="4" fill="#F8FAFC"/>
+  <text x="380" y="438" text-anchor="middle" font-size="10.5" font-weight="600" fill="#475569">«use»</text>
+
+  <!-- DataGenerator *-> PackRuntime & ScenarioRuntime (Composition) -->
+  <line x1="732" y1="424" x2="808" y2="424" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-comp)" marker-end="url(#arrow-open)"/>
+  <path d="M 732 480 L 770 480 L 770 530 L 808 530" fill="none" stroke="#334155" stroke-width="1.4" marker-start="url(#diamond-comp)" marker-end="url(#arrow-open)"/>
+
+  <!-- DataGenerator ..> BatchWriter («use», routed cleanly around GenerationCancelled) -->
+  <path d="M 418 496 L 382 496 L 382 604 L 202 604 L 202 672" fill="none" stroke="#475569" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#arrow-open)"/>
+  <rect x="310" y="596" width="48" height="16" rx="4" fill="#F8FAFC"/>
+  <text x="334" y="608" text-anchor="middle" font-size="10.5" font-weight="600" fill="#2563EB">«use»</text>
+</svg>

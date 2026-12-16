@@ -269,7 +269,10 @@ def test_large_cartesian_space_varies_leading_identity_dimensions():
 
 
 def test_documented_json_schema_is_executable_and_audited(tmp_path):
-    documentation = (Path(__file__).parents[1] / "docs/procedural.md").read_text()
+    doc_path = Path(__file__).parents[1] / "docs/03-architecture/procedural.md"
+    if not doc_path.exists():
+        doc_path = Path(__file__).parents[1] / "docs/procedural.md"
+    documentation = doc_path.read_text()
     config = json.loads(documentation.split("```json\n", 1)[1].split("```", 1)[0])
     generator = DataGenerator(config)
     generator.save(tmp_path)
@@ -334,6 +337,12 @@ def test_qwen_thought_length_and_no_hidden_dictionaries(schema):
     config["rule_packs"]["messenger"]["paths"][0]["steps"][0]["thought"] = "x" * 513
     with pytest.raises(ValueError, match="512"):
         DataGenerator(config).scenarios["training"].record(0)
-    schema["tables"][0]["fields"] = [{"name": "text", "generator": "text"}]
-    with pytest.raises(ValueError, match="built-in vocabulary was removed"):
+    schema["tables"][0]["fields"] = [
+        {"name": "city", "generator": "text", "params": {"semantic_type": "city"}}
+    ]
+    with pytest.raises(ValueError, match="built-in labels were removed"):
         DataGenerator(schema)
+    schema["tables"][0]["fields"] = [{"name": "text", "generator": "text"}]
+    rows = DataGenerator(schema).preview(3)["data"]
+    assert len(rows) == 3
+    assert all(isinstance(row["text"], str) and row["text"].strip() for row in rows)

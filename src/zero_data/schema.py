@@ -861,23 +861,7 @@ def _field(
         if "choices" not in params:
             pattern = params.get("semantic_type", "text")
             pattern = pattern if isinstance(pattern, str) else "invalid"
-            if generator == "name" and not (
-                params.get("first_names") and params.get("last_names")
-            ):
-                errors.append(
-                    f"{where}: built-in names were removed; "
-                    "provide first_names and last_names or use grammar"
-                )
-            elif (
-                generator == "text"
-                and pattern in {"text", "word", "sentence", "paragraph"}
-                and not params.get("words")
-            ):
-                errors.append(
-                    f"{where}: built-in vocabulary was removed; use grammar for coherent "
-                    "text or supply words for random stress-test text"
-                )
-            elif (
+            if (
                 generator == "text"
                 and pattern == "markov"
                 and not params.get("corpus")
@@ -1137,8 +1121,10 @@ def normalize_config(raw: Any, *, max_rows: int = 1_000_000_000) -> dict:
     for opt_key in ("graph_options", "redis_options"):
         if opt_key in config and not isinstance(config[opt_key], dict):
             errors.append(f"{opt_key}: expected an object")
+    seed_val = config.setdefault("seed", 42)
+    if seed_val is not None and not _integer(seed_val, 0, 2**53 - 1):
+        errors.append(f"seed: expected null or an integer in [0, {2**53 - 1}]")
     for key, default, low, high in (
-        ("seed", 42, 0, 2**53 - 1),
         ("chunk_size", 100_000, 1, 500_000),
         ("workers", 0, 0, 64),
         ("rows_per_file", 1_000_000, 0, 1_000_000_000),
@@ -1214,7 +1200,7 @@ def normalize_config(raw: Any, *, max_rows: int = 1_000_000_000) -> dict:
                 plan = ScenarioPlan(
                     normalized_packs[pack_name],
                     settings,
-                    config["seed"],
+                    config["seed"] if type(config["seed"]) is int else 0,
                     config.get("splits") if isinstance(config.get("splits"), dict) else None,
                 )
                 rows = plan.rows

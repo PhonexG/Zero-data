@@ -8,6 +8,7 @@ import os
 import resource
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -308,17 +309,31 @@ class CPUGovernor:
 class ResourceController:
     """Unified coordinator for jobs, benchmarks, ConfigAssistant and the CPU governor."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, on_heavy_start: Callable[[], None] | None = None) -> None:
         self.governor = CPUGovernor()
         self.heavy_slot = threading.BoundedSemaphore(1)
         self.assistant_slot = threading.BoundedSemaphore(1)
         self._lock = threading.Lock()
         self._active_jobs = 0
+        self._on_heavy_start: list[Callable[[], None]] = (
+            [on_heavy_start] if on_heavy_start is not None else []
+        )
+
+    def register_on_heavy_start(self, callback: Callable[[], None]) -> None:
+        """Register a callback invoked whenever a heavy generation/benchmark job starts."""
+        with self._lock:
+            self._on_heavy_start.append(callback)
 
     def job_started(self) -> None:
         with self._lock:
             self._active_jobs += 1
             self.governor.start()
+            callbacks = list(self._on_heavy_start)
+        for callback in callbacks:
+            try:
+                callback()
+            except Exception:
+                pass
 
     def job_finished(self) -> None:
         with self._lock:

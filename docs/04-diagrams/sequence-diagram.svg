@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 980" width="1380" height="980" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <!-- Sync call: filled triangle -->
+    <marker id="arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#1E293B"/>
+    </marker>
+    <!-- Async / Reply: open V -->
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#334155" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1380" height="980" fill="#F8FAFC"/>
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#0F172A">Zero-Data v2.0.0 — Sequence Diagram</text>
+  <text x="40" y="62" font-size="13" fill="#475569">UML 2.5 · End-to-End Authoring, AI Planning (Optional), Async JobManager, SSE Progress &amp; Ticket Download</text>
+
+  <!-- ==================== LIFELINE HEADERS (Top Only — No Bottom Foot Boxes!) ==================== -->
+  <!-- 1: User (x=110) -->
+  <g transform="translate(110, 114)">
+    <circle cx="0" cy="-16" r="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="2"/>
+    <line x1="0" y1="-6" x2="0" y2="14" stroke="#2563EB" stroke-width="2"/>
+    <line x1="-14" y1="2" x2="14" y2="2" stroke="#2563EB" stroke-width="2"/>
+    <line x1="0" y1="14" x2="-10" y2="28" stroke="#2563EB" stroke-width="2"/>
+    <line x1="0" y1="14" x2="10" y2="28" stroke="#2563EB" stroke-width="2"/>
+    <text x="0" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:User</text>
+  </g>
+
+  <!-- 2: FlutterUI (x=330) -->
+  <rect x="250" y="96" width="160" height="48" rx="4" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="330" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:FlutterUI</text>
+  <text x="330" y="133" text-anchor="middle" font-size="10.5" fill="#1E40AF">ZeroApi + Builder</text>
+
+  <!-- 3: FastAPIServer (x=570) -->
+  <rect x="490" y="96" width="160" height="48" rx="4" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="570" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:FastAPIServer</text>
+  <text x="570" y="133" text-anchor="middle" font-size="10.5" fill="#1E40AF">zero_data.server</text>
+
+  <!-- 4: ConfigAssistant (x=810) -->
+  <rect x="730" y="96" width="160" height="48" rx="4" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="810" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:ConfigAssistant</text>
+  <text x="810" y="133" text-anchor="middle" font-size="10.5" fill="#B45309">ai.py + DocumentStore</text>
+
+  <!-- 5: JobManager (x=1040) -->
+  <rect x="960" y="96" width="160" height="48" rx="4" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="1040" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:JobManager</text>
+  <text x="1040" y="133" text-anchor="middle" font-size="10.5" fill="#0F766E">jobs.py (ThreadPool)</text>
+
+  <!-- 6: DataGenerator (x=1260) -->
+  <rect x="1180" y="96" width="160" height="48" rx="4" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="1260" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">:DataGenerator</text>
+  <text x="1260" y="133" text-anchor="middle" font-size="10.5" fill="#1E40AF">engine.py + exporters/</text>
+
+  <!-- ==================== DASHED LIFELINES ==================== -->
+  <g stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="6,5">
+    <line x1="110" y1="168" x2="110" y2="950"/>
+    <line x1="330" y1="144" x2="330" y2="950"/>
+    <line x1="570" y1="144" x2="570" y2="950"/>
+    <line x1="810" y1="144" x2="810" y2="950"/>
+    <line x1="1040" y1="144" x2="1040" y2="950"/>
+    <line x1="1260" y1="144" x2="1260" y2="950"/>
+  </g>
+
+  <!-- ==================== ACTIVATION BARS ==================== -->
+  <g fill="#DBEAFE" stroke="#2563EB" stroke-width="1.2">
+    <rect x="324" y="186" width="12" height="740"/>
+    <rect x="564" y="214" width="12" height="120"/>
+    <rect x="804" y="232" width="12" height="76"/>
+    <rect x="564" y="388" width="12" height="76"/>
+    <rect x="564" y="492" width="12" height="90"/>
+    <rect x="1034" y="514" width="12" height="270"/>
+    <rect x="1254" y="592" width="12" height="168"/>
+    <rect x="564" y="616" width="12" height="148"/>
+    <rect x="564" y="814" width="12" height="96"/>
+  </g>
+
+  <!-- ==================== 1. OPT: AI SCHEMA PLANNING ==================== -->
+  <rect x="64" y="176" width="800" height="168" rx="4" fill="none" stroke="#D97706" stroke-width="1.4"/>
+  <polygon points="64,176 118,176 118,192 108,200 64,200" fill="#FEF3C7" stroke="#D97706" stroke-width="1.4"/>
+  <text x="86" y="192" text-anchor="middle" font-size="11" font-weight="700" fill="#B45309">opt</text>
+  <text x="130" y="192" font-size="11" font-weight="600" fill="#B45309">[user requests AI schema generation]</text>
+
+  <!-- User -> FlutterUI -->
+  <line x1="110" y1="208" x2="324" y2="208" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="217" y="202" text-anchor="middle" font-size="11" fill="#0F172A">1: submitPrompt(prompt, sources)</text>
+
+  <!-- FlutterUI -> FastAPI -->
+  <line x1="336" y1="226" x2="564" y2="226" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="450" y="220" text-anchor="middle" font-size="11" fill="#0F172A">2: POST /api/v1/ai/prompt/</text>
+
+  <!-- FastAPI -> ConfigAssistant -->
+  <line x1="576" y1="244" x2="804" y2="244" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="690" y="238" text-anchor="middle" font-size="11" fill="#0F172A">3: generate_config(prompt)</text>
+
+  <!-- Self-call on ConfigAssistant (BM25 + LLM) -->
+  <path d="M 816 258 L 848 258 L 848 282 L 816 282" fill="none" stroke="#1E293B" stroke-width="1.3" marker-end="url(#arrow-solid)"/>
+  <text x="854" y="274" font-size="10.5" fill="#475569">BM25 search + LLM + normalize_config</text>
+
+  <!-- ConfigAssistant -> FastAPI (reply) -->
+  <line x1="804" y1="302" x2="576" y2="302" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="690" y="296" text-anchor="middle" font-size="10.5" fill="#475569">config + references</text>
+
+  <!-- FastAPI -> FlutterUI (reply) -->
+  <line x1="564" y1="324" x2="336" y2="324" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="318" text-anchor="middle" font-size="10.5" fill="#475569">200 OK (normalized schema)</text>
+
+  <!-- ==================== 2. PREVIEW / VALIDATE ==================== -->
+  <line x1="110" y1="374" x2="324" y2="374" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="217" y="368" text-anchor="middle" font-size="11" fill="#0F172A">4: clickPreview(config)</text>
+
+  <line x1="336" y1="396" x2="564" y2="396" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="450" y="390" text-anchor="middle" font-size="11" fill="#0F172A">5: POST /api/v1/preview/</text>
+
+  <!-- ALT: Valid vs Invalid -->
+  <rect x="270" y="408" width="350" height="68" rx="4" fill="none" stroke="#64748B" stroke-width="1.2"/>
+  <polygon points="270,408 318,408 318,422 308,430 270,430" fill="#F1F5F9" stroke="#64748B" stroke-width="1.2"/>
+  <text x="291" y="423" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">alt</text>
+  <text x="328" y="423" font-size="10.5" font-weight="600" fill="#0F766E">[valid config]</text>
+  <line x1="564" y1="436" x2="336" y2="436" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="431" text-anchor="middle" font-size="10.5" fill="#0F766E">200 OK (preview rows)</text>
+  <line x1="270" y1="446" x2="620" y2="446" stroke="#94A3B8" stroke-width="1.1" stroke-dasharray="4,3"/>
+  <text x="328" y="460" font-size="10.5" font-weight="600" fill="#B91C1C">[ConfigError]</text>
+  <line x1="564" y1="468" x2="336" y2="468" stroke="#B91C1C" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="463" text-anchor="middle" font-size="10.5" fill="#B91C1C">422 Unprocessable Entity</text>
+
+  <!-- ==================== 3. SUBMIT GENERATION JOB ==================== -->
+  <line x1="110" y1="494" x2="324" y2="494" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="217" y="488" text-anchor="middle" font-size="11" fill="#0F172A">6: clickGenerate(config)</text>
+
+  <line x1="336" y1="512" x2="564" y2="512" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="450" y="506" text-anchor="middle" font-size="11" fill="#0F172A">7: POST /api/v1/generate/</text>
+
+  <line x1="576" y1="530" x2="1034" y2="530" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="805" y="524" text-anchor="middle" font-size="11" fill="#0F172A">8: submit(normalized_config)</text>
+
+  <!-- JobManager -> FastAPI reply -->
+  <line x1="1034" y1="552" x2="576" y2="552" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="805" y="546" text-anchor="middle" font-size="10.5" fill="#475569">task_id (status="PENDING")</text>
+
+  <!-- FastAPI -> FlutterUI reply -->
+  <line x1="564" y1="572" x2="336" y2="572" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="566" text-anchor="middle" font-size="10.5" fill="#475569">202 Accepted {task_id}</text>
+
+  <!-- ==================== 4. PAR + LOOP: WORKER EXECUTION & SSE STREAMING ==================== -->
+  <!-- JobManager -> DataGenerator async spawn -->
+  <line x1="1046" y1="596" x2="1254" y2="596" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-open)"/>
+  <text x="1150" y="590" text-anchor="middle" font-size="11" fill="#0F172A">9: save(output_dir) [async]</text>
+
+  <!-- LOOP Frame for SSE -->
+  <rect x="270" y="612" width="1040" height="164" rx="4" fill="none" stroke="#2563EB" stroke-width="1.4"/>
+  <polygon points="270,612 332,612 332,628 322,636 270,636" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.4"/>
+  <text x="298" y="628" text-anchor="middle" font-size="11" font-weight="700" fill="#1E3A8A">loop</text>
+  <text x="342" y="628" font-size="11" font-weight="600" fill="#1E3A8A">[1..* while status not in TERMINAL]</text>
+
+  <!-- FlutterUI -> FastAPI: SSE subscribe -->
+  <line x1="336" y1="654" x2="564" y2="654" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="648" text-anchor="middle" font-size="11" fill="#0F172A">10: GET /api/v1/tasks/{id}/events/ (SSE)</text>
+
+  <!-- DataGenerator -> JobManager: progress callback (async open) -->
+  <line x1="1254" y1="680" x2="1046" y2="680" stroke="#0D9488" stroke-width="1.4" marker-end="url(#arrow-open)"/>
+  <text x="1150" y="674" text-anchor="middle" font-size="10.5" fill="#0F766E">progress(rows, total) + persist status.json</text>
+
+  <!-- JobManager -> FastAPI: notify condition -->
+  <line x1="1034" y1="704" x2="576" y2="704" stroke="#0D9488" stroke-width="1.4" marker-end="url(#arrow-open)"/>
+  <text x="805" y="698" text-anchor="middle" font-size="10.5" fill="#0F766E">condition.notify_all() [event snapshot]</text>
+
+  <!-- FastAPI -> FlutterUI: SSE event (async open) -->
+  <line x1="564" y1="728" x2="336" y2="728" stroke="#2563EB" stroke-width="1.4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="722" text-anchor="middle" font-size="10.5" fill="#1E3A8A">event: progress / status (SSE chunk)</text>
+
+  <!-- DataGenerator -> JobManager: done -->
+  <line x1="1254" y1="756" x2="1046" y2="756" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="1150" y="750" text-anchor="middle" font-size="10.5" fill="#475569">shards + manifest.json [+ audit]</text>
+
+  <!-- ==================== 5. DOWNLOAD TICKET & SAVE ==================== -->
+  <rect x="64" y="794" width="560" height="130" rx="4" fill="none" stroke="#0D9488" stroke-width="1.4"/>
+  <polygon points="64,794 118,794 118,810 108,818 64,818" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.4"/>
+  <text x="86" y="810" text-anchor="middle" font-size="11" font-weight="700" fill="#0F766E">opt</text>
+  <text x="130" y="810" font-size="11" font-weight="600" fill="#0F766E">[status == "SUCCESS"]</text>
+
+  <line x1="336" y1="836" x2="564" y2="836" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="450" y="830" text-anchor="middle" font-size="11" fill="#0F172A">11: POST /api/v1/download-ticket/{id}/</text>
+
+  <line x1="564" y1="858" x2="336" y2="858" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="852" text-anchor="middle" font-size="10.5" fill="#475569">200 OK {ticket}</text>
+
+  <line x1="336" y1="882" x2="564" y2="882" stroke="#1E293B" stroke-width="1.4" marker-end="url(#arrow-solid)"/>
+  <text x="450" y="876" text-anchor="middle" font-size="11" fill="#0F172A">12: GET /api/v1/download-ticket/redeem/{ticket}/</text>
+
+  <line x1="564" y1="904" x2="336" y2="904" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="450" y="898" text-anchor="middle" font-size="10.5" fill="#0F766E">StreamingResponse (export.zip / files)</text>
+
+  <line x1="324" y1="916" x2="110" y2="916" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+  <text x="217" y="910" text-anchor="middle" font-size="10.5" fill="#0F172A">save_io / save_web complete</text>
+
+  <!-- ==================== UML NOTE SHAPE ==================== -->
+  <g transform="translate(970, 822)">
+    <path d="M 0 0 L 340 0 L 354 14 L 354 78 L 0 78 z" fill="#FFFBEB" stroke="#D97706" stroke-width="1.3"/>
+    <path d="M 340 0 L 340 14 L 354 14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2"/>
+    <text x="12" y="22" font-size="11" font-weight="700" fill="#B45309">UML 2.5 Note</text>
+    <text x="12" y="40" font-size="10.5" fill="#334155">• Solid filled arrow = synchronous call</text>
+    <text x="12" y="55" font-size="10.5" fill="#334155">• Solid open arrow = async signal / SSE</text>
+    <text x="12" y="70" font-size="10.5" fill="#334155">• Dashed open arrow = reply message</text>
+  </g>
+</svg>

@@ -1,16 +1,22 @@
 """One local-first API process; no database, message broker or background service."""
 
+import io
 import ipaddress
 import json
+import math
 import os
+import re
 import secrets
 import tempfile
 import threading
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any
 
+import numpy as np
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,10 +25,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from zero_data.ai import AIOperator, DocumentStore, ModelError
-from zero_data.engine import DataGenerator
+from zero_data.ai import DocumentStore, ModelError
+from zero_data.engine import DataGenerator, object_column, rows_from_columns
 from zero_data.export import execution_plan
+from zero_data.exporters import get_exporter
+from zero_data.infer import infer_schema
 from zero_data.jobs import TERMINAL, JobManager, QueueFull
+from zero_data.local_llm import LocalLLMManager, create_local_llm_router
 from zero_data.resources import ResourceController, detect_resources, recommend_workers
 from zero_data.schema import (
     DISTRIBUTIONS,
@@ -33,6 +42,192 @@ from zero_data.schema import (
     ConfigError,
     normalize_config,
 )
+
+_TEXT_PREVIEW_FORMATS = {
+    "csv",
+    "tsv",
+    "jsonl",
+    "json",
+    "sql",
+    "graph_jsonl",
+    "cypher",
+    "redis_resp",
+    "custom_text",
+}
+_MAX_FORMATTED_BYTES = 64 * 1024
+_PREVIEW_TOK_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _sanitize_json(value: Any) -> Any:
+    """Recursively convert NaN/±Inf, NumPy scalars/arrays and Decimals to JSON-safe values."""
+    if value is None or type(value) in (str, bool, int):
+        return value
+    if type(value) is float:
+        return value if math.isfinite(value) else None
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        fv = float(value)
+        return fv if math.isfinite(fv) else None
+    if isinstance(value, Decimal):
+        return float(value) if value.is_finite() else None
+    if isinstance(value, np.ndarray):
+        return [_sanitize_json(item) for item in value.tolist()]
+    if isinstance(value, dict):
+        return {str(k): _sanitize_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json(item) for item in value]
+    if isinstance(value, (bytes, bytearray)):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _columns_from_rows(rows: list[dict], table: dict) -> dict[str, np.ndarray]:
+    if not rows:
+        return {f["name"]: np.empty(0, dtype=object) for f in table["fields"]}
+    columns: dict[str, np.ndarray] = {}
+    for field in table["fields"]:
+        name = field["name"]
+        vals = [row.get(name) for row in rows]
+        if field["type"] == "json" or any(v is None for v in vals):
+            columns[name] = object_column(vals)
+        else:
+            columns[name] = np.asarray(vals)
+    return columns
+
+
+def _format_preview_table(columns: dict[str, np.ndarray], table: dict, config: dict) -> str:
+    exporter = get_exporter(config["format"])
+    buf = io.BytesIO()
+    exporter.write_header(buf, table, config)
+    if columns and len(next(iter(columns.values()))):
+        exporter.write_batch(buf, columns, table, config, True)
+    exporter.write_footer(buf, table, config)
+    raw = buf.getvalue()
+    if len(raw) > _MAX_FORMATTED_BYTES:
+        return (
+            raw[:_MAX_FORMATTED_BYTES].decode("utf-8", errors="replace")
+            + "\n... (truncated at 64 KB)"
+        )
+    return raw.decode("utf-8", errors="replace")
+
+
+def _extract_correlation_pairs(table: dict) -> list[tuple[str, str, float]]:
+    corr = table.get("correlations")
+    if not corr:
+        return []
+    if isinstance(corr, dict) and "matrix" in corr:
+        names = corr["fields"]
+        mat = corr["matrix"]
+        pairs: list[tuple[str, str, float]] = []
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                if abs(mat[i][j]) > 0:
+                    pairs.append((names[i], names[j], float(mat[i][j])))
+        return pairs
+    raw_pairs = corr if isinstance(corr, list) else corr.get("pairs", [])
+    return [(p["field1"], p["field2"], float(p["coefficient"])) for p in raw_pairs]
+
+
+def _table_stats(rows: list[dict], table: dict) -> dict[str, Any]:
+    total = len(rows)
+    if "scenario" in table:
+        unigrams: set[str] = set()
+        bigrams: set[tuple[str, str]] = set()
+        trigrams: set[tuple[str, str, str]] = set()
+        t1 = t2 = t3 = 0
+        lengths: list[int] = []
+        splits: Counter[str] = Counter()
+        for row in rows:
+            text = str(row.get("text", ""))
+            lengths.append(len(text))
+            splits[str(row.get("split", "all"))] += 1
+            comp = str(row.get("completion", text))
+            toks = _PREVIEW_TOK_RE.findall(comp.casefold())
+            if toks:
+                t1 += len(toks)
+                unigrams.update(toks)
+                if len(toks) >= 2:
+                    t2 += len(toks) - 1
+                    bigrams.update(zip(toks, toks[1:], strict=False))
+                if len(toks) >= 3:
+                    t3 += len(toks) - 2
+                    trigrams.update(zip(toks, toks[1:], toks[2:], strict=False))
+        return {
+            "rows": total,
+            "distinct_1": round(len(unigrams) / max(t1, 1), 4),
+            "distinct_2": round(len(bigrams) / max(t2, 1), 4),
+            "distinct_3": round(len(trigrams) / max(t3, 1), 4),
+            "avg_chars": round(sum(lengths) / max(total, 1), 1) if lengths else 0.0,
+            "max_chars": max(lengths, default=0),
+            "splits": dict(splits),
+        }
+
+    col_stats: dict[str, dict[str, Any]] = {}
+    for field in table["fields"]:
+        fname = field["name"]
+        ftype = field["type"]
+        vals = [row.get(fname) for row in rows]
+        non_null = [
+            v
+            for v in vals
+            if v is not None
+            and not (isinstance(v, (float, np.floating)) and not math.isfinite(float(v)))
+        ]
+        null_count = total - len(non_null)
+        null_pct = round(null_count / total * 100.0, 2) if total else 0.0
+        entry: dict[str, Any] = {"null_pct": null_pct}
+        if ftype in {"integer", "float", "decimal"}:
+            nums = [float(v) for v in non_null if isinstance(v, (int, float, np.number))]
+            entry["distinct"] = len(set(nums))
+            if nums:
+                arr = np.asarray(nums, dtype=np.float64)
+                entry["min"] = round(float(np.min(arr)), 6)
+                entry["median"] = round(float(np.median(arr)), 6)
+                entry["max"] = round(float(np.max(arr)), 6)
+        else:
+            counter: Counter[str] = Counter()
+            for v in non_null:
+                key = (
+                    json.dumps(v, sort_keys=True, default=str)
+                    if isinstance(v, (dict, list))
+                    else str(v)
+                )
+                counter[key] += 1
+            entry["distinct"] = len(counter)
+            entry["top_values"] = [
+                {"value": k, "count": cnt} for k, cnt in counter.most_common(3)
+            ]
+        col_stats[fname] = entry
+
+    result: dict[str, Any] = {"rows": total, "columns": col_stats}
+    corr_pairs = _extract_correlation_pairs(table)
+    if corr_pairs:
+        observed_list: list[dict[str, Any]] = []
+        for f1, f2, target in corr_pairs:
+            paired = [
+                (float(r[f1]), float(r[f2]))
+                for r in rows
+                if isinstance(r.get(f1), (int, float, np.number))
+                and isinstance(r.get(f2), (int, float, np.number))
+                and math.isfinite(float(r[f1]))
+                and math.isfinite(float(r[f2]))
+            ]
+            obs: float | None = None
+            if len(paired) >= 2:
+                xs = np.asarray([p[0] for p in paired], dtype=np.float64)
+                ys = np.asarray([p[1] for p in paired], dtype=np.float64)
+                if float(np.std(xs)) > 1e-12 and float(np.std(ys)) > 1e-12:
+                    r_val = float(np.corrcoef(xs, ys)[0, 1])
+                    if math.isfinite(r_val):
+                        obs = round(r_val, 4)
+            observed_list.append(
+                {"field1": f1, "field2": f2, "target": round(target, 4), "observed": obs}
+            )
+        result["correlations"] = observed_list
+    return result
 
 
 class ApiRequest(BaseModel):
@@ -62,6 +257,14 @@ class PromptRequest(ApiRequest):
     prompt: str = Field(min_length=1, max_length=16000)
     current_schema: dict[str, Any] | None = None
     options: ModelOptions = Field(default_factory=ModelOptions)
+    history: list[dict[str, Any]] | None = None
+
+
+class InferRequest(ApiRequest):
+    filename: str = Field(min_length=1, max_length=256)
+    content: str | None = Field(default=None, max_length=2_100_000)
+    content_base64: str | None = Field(default=None, max_length=2_900_000)
+    project_name: str | None = Field(default=None, max_length=120)
 
 
 class DocumentRequest(ApiRequest):
@@ -85,7 +288,8 @@ def create_app(
     ).resolve()
     token = token if token is not None else os.environ.get("ZDG_API_TOKEN", "")
     max_rows = int(os.environ.get("ZDG_MAX_ROWS", "1000000000"))
-    controller = ResourceController()
+    local_llm = LocalLLMManager(root)
+    controller = ResourceController(on_heavy_start=lambda: local_llm.yield_for_heavy_job())
     documents = DocumentStore(root / "sources")
     jobs = JobManager(
         root / "jobs",
@@ -105,9 +309,10 @@ def create_app(
             yield
         finally:
             await run_in_threadpool(jobs.close)
+            await run_in_threadpool(local_llm.close)
 
     app = FastAPI(title="Zero-Data", version="2.0.0", lifespan=lifespan)
-    app.state.jobs, app.state.documents = jobs, documents
+    app.state.jobs, app.state.documents, app.state.local_llm = jobs, documents, local_llm
     allowed = [
         v.strip() for v in os.environ.get("ZDG_CORS_ORIGINS", "").split(",") if v.strip()
     ]
@@ -212,7 +417,7 @@ def create_app(
 
     @app.get("/api/v1/health/", dependencies=auth)
     def health():
-        operator = AIOperator(store=documents)
+        operator = local_llm.resolve_assistant(documents)
         resources = detect_resources()
         return {
             "status": "ok",
@@ -264,6 +469,17 @@ def create_app(
     def validate(config: Config):
         return {"config": config, "execution": execution_plan(config)}
 
+    @app.post("/api/v1/schema/infer/", dependencies=auth)
+    def schema_infer(body: InferRequest):
+        return _sanitize_json(
+            infer_schema(
+                filename=body.filename,
+                content=body.content,
+                content_base64=body.content_base64,
+                project_name=body.project_name,
+            )
+        )
+
     @app.post("/api/v1/rule-packs/validate/", dependencies=auth)
     def validate_pack(body: PackRequest):
         from zero_data.procedural.contract import PackError, normalize_pack
@@ -285,8 +501,30 @@ def create_app(
     def preview(body: PreviewRequest):
         config = normalize_config(body.config, max_rows=max_rows)
         generator = DataGenerator(config, max_rows=max_rows)
-        result = {
-            "tables": generator.preview(body.rows),
+        tables_preview: dict[str, list[dict]] = {}
+        formatted_preview: dict[str, str] = {}
+        stats_preview: dict[str, dict[str, Any]] = {}
+        emit_formatted = config["format"] in _TEXT_PREVIEW_FORMATS
+        for table in generator.tables:
+            tname = table["name"]
+            if tname in generator.scenarios:
+                rows = generator.scenarios[tname].preview(body.rows)
+                tables_preview[tname] = rows
+                if emit_formatted:
+                    cols = _columns_from_rows(rows, table)
+                    formatted_preview[tname] = _format_preview_table(cols, table, config)
+            else:
+                cols = generator.generate_columns(table, min(body.rows, table["rows_count"]))
+                rows = rows_from_columns(cols)
+                tables_preview[tname] = rows
+                if emit_formatted:
+                    formatted_preview[tname] = _format_preview_table(cols, table, config)
+            stats_preview[tname] = _table_stats(rows, table)
+        result: dict[str, Any] = {
+            "tables": tables_preview,
+            "formatted": formatted_preview,
+            "stats": stats_preview,
+            "effective_seed": generator.effective_seed,
             "source_ids": [],
             "execution": execution_plan(config),
         }
@@ -299,26 +537,32 @@ def create_app(
                 "Exact tokens require an explicitly supplied local tokenizer; "
                 "linguistic quality requires review.",
             ]
-        return result
+        return _sanitize_json(result)
 
     @app.get("/api/v1/ai/status/", dependencies=auth)
     def ai_status():
-        return AIOperator(store=documents).check_status()
+        return local_llm.resolve_assistant(documents).check_status()
 
     @app.post("/api/v1/ai/prompt/", dependencies=auth)
     def prompt(body: PromptRequest):
         if not controller.assistant_slot.acquire(blocking=False):
             raise HTTPException(status_code=429, detail="Schema assistant is already running")
         try:
-            result = AIOperator(store=documents).generate_config(
-                body.prompt,
-                current_schema=body.current_schema,
-                options=body.options.model_dump(),
-                max_rows=max_rows,
+            kwargs: dict[str, Any] = {
+                "current_schema": body.current_schema,
+                "options": body.options.model_dump(),
+                "max_rows": max_rows,
+            }
+            if body.history is not None:
+                kwargs["history"] = body.history
+            result = local_llm.resolve_assistant(documents, auto_start=True).generate_config(
+                body.prompt, **kwargs
             )
             return {"status": "success", **result}
         finally:
             controller.assistant_slot.release()
+
+    app.include_router(create_local_llm_router(local_llm, documents, controller, auth))
 
     @app.post("/api/v1/benchmark/", dependencies=auth)
     def benchmark(body: BenchmarkRequest):
@@ -369,6 +613,7 @@ def create_app(
                     for p in files
                     if p.name.endswith((f".{config['format']}", f".{config['format']}.gz"))
                     and ".provenance." not in p.name
+                    and ".train_ready." not in p.name
                     and p.name != "load.sql"
                 )
                 total_bytes = sum(p.stat().st_size for p in files)

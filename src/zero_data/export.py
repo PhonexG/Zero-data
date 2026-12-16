@@ -188,10 +188,17 @@ def shard_name(
 
 
 def _split_masks(
-    columns: dict[str, np.ndarray], offset: int, count: int, config: dict, table: str
+    columns: dict[str, np.ndarray],
+    offset: int,
+    count: int,
+    config: dict,
+    table: str,
+    *,
+    effective_seed: int | None = None,
 ) -> dict[str, np.ndarray | None]:
     if not config.get("splits"):
         return {"all": None}
+    seed_val = effective_seed if effective_seed is not None else config["seed"]
     splits = config["splits"]
     if "split" in columns and any(
         t["name"] == table and "scenario" in t for t in config["tables"]
@@ -205,15 +212,15 @@ def _split_masks(
         # Hash each distinct scalar once; nested groups still use stable canonical JSON.
         values = columns[group].tolist()
         try:
-            seeds = {v: stable_seed(config["seed"], "split", v) for v in values}
+            seeds = {v: stable_seed(seed_val, "split", v) for v in values}
             hashes = np.asarray([seeds[v] for v in values], dtype=np.uint64)
         except TypeError:
             hashes = np.asarray(
-                [stable_seed(config["seed"], "split", v) for v in values], dtype=np.uint64
+                [stable_seed(seed_val, "split", v) for v in values], dtype=np.uint64
             )
     else:
         indices = np.arange(offset, offset + count, dtype=np.uint64)
-        hashes = mix64(indices ^ np.uint64(stable_seed(config["seed"], "split", table)))
+        hashes = mix64(indices ^ np.uint64(stable_seed(seed_val, "split", table)))
     quantiles = hashes.astype(np.float64) / 2**64
     train, validation = splits.get("train", 0), splits.get("validation", 0)
     masks = {
@@ -347,7 +354,12 @@ def _write_range(
                     nulls[name] += values.tolist().count(None) if values.dtype == object else 0
                 encoding_started = time.perf_counter()
                 for split, mask in _split_masks(
-                    columns, offset, count, config, table["name"]
+                    columns,
+                    offset,
+                    count,
+                    config,
+                    table["name"],
+                    effective_seed=generator.effective_seed,
                 ).items():
                     selected = (
                         columns
@@ -602,6 +614,78 @@ def _write_metadata(path: Path, payload: bytes, created: Callable[[Path], None])
         stream.write(payload)
 
 
+def _write_training_ready_files(
+    generator: DataGenerator,
+    config: dict,
+    table_stats: dict[str, dict],
+    output_dir: Path,
+    files: list[Path],
+    created: Callable[[Path], None],
+    cancelled: Callable[[], bool] | None,
+) -> dict[str, list[str]]:
+    """Emit companion *.train_ready.*.jsonl files with ONLY framework-native keys."""
+    if not generator.scenarios or config["format"] != "jsonl":
+        return {}
+    from zero_data.procedural.renderer import training_record
+
+    result: dict[str, list[str]] = {}
+    gz = ".gz" if config["gzip"] else ""
+    for table in generator.tables:
+        tname = table["name"]
+        if tname not in generator.scenarios:
+            continue
+        profile = config["rule_packs"][table["scenario"]["pack"]]["profile"]
+        aliases = profile.get("split_names", {})
+        parts = table_stats[tname]["parts"]
+        all_shard_names = [
+            fname
+            for part in parts
+            for fname in part["files"]
+            if ".provenance." not in fname and ".train_ready." not in fname
+        ]
+        table_out: list[str] = []
+        for split in split_names(config):
+            alias = aliases.get(split, split)
+            if split == "all":
+                sources = [output_dir / fname for fname in all_shard_names]
+                out_name = f"{tname}.train_ready.jsonl{gz}"
+            else:
+                sources = [
+                    output_dir / fname
+                    for fname in all_shard_names
+                    if fname in {f"{tname}.{alias}.jsonl", f"{tname}.{alias}.jsonl.gz"}
+                    or fname.startswith(f"{tname}.{alias}.part-")
+                ]
+                out_name = f"{tname}.train_ready.{alias}.jsonl{gz}"
+            out_path = output_dir / out_name
+            raw = out_path.open("xb")
+            dst: Any = raw
+            try:
+                created(out_path)
+                if config["gzip"]:
+                    dst = gzip.GzipFile(
+                        fileobj=raw, mode="wb", filename="", mtime=0, compresslevel=1
+                    )
+                for src_path in sources:
+                    opener = gzip.open if src_path.name.endswith(".gz") else open
+                    with opener(src_path, "rb") as src:
+                        for line in src:
+                            if cancelled and cancelled():
+                                raise GenerationCancelled()
+                            if not line.strip():
+                                continue
+                            rec = orjson.loads(line)
+                            dst.write(orjson.dumps(training_record(rec, profile)) + b"\n")
+            finally:
+                dst.close()
+                raw.close()
+            files.append(out_path)
+            table_out.append(out_name)
+        table_stats[tname]["training_files"] = table_out
+        result[tname] = table_out
+    return result
+
+
 def export_dataset(
     generator: DataGenerator,
     output_dir: Path,
@@ -621,6 +705,7 @@ def export_dataset(
     owned: set[Path] = set()
     files: list[Path] = []
     config = generator.config
+    resolved_config = {**config, "seed": generator.effective_seed}
     generator.execution = execution_plan(config)
     total, completed = sum(t["rows_count"] for t in generator.tables), 0
     started = time.perf_counter()
@@ -646,7 +731,7 @@ def export_dataset(
             max_workers=pool_workers,
             mp_context=context,
             initializer=_worker_init,
-            initargs=(config, cancel_event, messages, yield_ratio),
+            initargs=(resolved_config, cancel_event, messages, yield_ratio),
         )
 
     def drain(*, notify: bool = True) -> None:
@@ -854,11 +939,14 @@ def export_dataset(
             files.append(path)
         schema_path = output_dir / "schema.json"
         _write_metadata(
-            schema_path, orjson.dumps(config, option=orjson.OPT_INDENT_2) + b"\n", owned.add
+            schema_path,
+            orjson.dumps(resolved_config, option=orjson.OPT_INDENT_2) + b"\n",
+            owned.add,
         )
         files.append(schema_path)
         generation_elapsed = time.perf_counter() - started
         quality_report = None
+        training_files: dict[str, list[str]] = {}
         if generator.scenarios:
             packs_path = output_dir / "rule-packs.json"
             _write_metadata(
@@ -887,7 +975,7 @@ def export_dataset(
 
             quality_report = audit_dataset(
                 output_dir,
-                config,
+                resolved_config,
                 cancelled=cancelled,
                 files=files,
                 progress=audit_progress,
@@ -912,6 +1000,15 @@ def export_dataset(
                     "Strict scenario export requires independently audited JSONL; "
                     "disable strict explicitly for other formats"
                 )
+            training_files = _write_training_ready_files(
+                generator,
+                resolved_config,
+                table_stats,
+                output_dir,
+                files,
+                owned.add,
+                cancelled,
+            )
         elapsed = time.perf_counter() - started
         generator.measurements = {
             "generation_write_wall_seconds": round(generation_elapsed, 6),
@@ -932,10 +1029,24 @@ def export_dataset(
                 "end-to-end excludes ZIP/download.",
             ],
         }
+        manifest_notes = [
+            "All rows are synthetic; review generated content before training.",
+            "Rules reproduce with the same schema, seed, batch grid and dependencies.",
+            "Workers and shard size do not change rule rows; concatenate by part number.",
+            "Splits use source-row shard boundaries; some split shards can be empty.",
+            "PostgreSQL: psql -f load.sql; decompress .sql.gz shards first.",
+            "BSON is a document stream, not a mongodump archive; decimals are floats.",
+        ]
+        if training_files:
+            manifest_notes.append(
+                "Procedural JSONL exports include both full auditable shards and clean "
+                "*.train_ready.*.jsonl companion files ready for TRL/Unsloth/Axolotl."
+            )
         manifest = {
             "version": 2,
             "project_name": config["project_name"],
             "seed": config["seed"],
+            "effective_seed": generator.effective_seed,
             "format": config["format"],
             "sql_mode": config["sql_mode"] if config["format"] == "sql" else None,
             "tables": table_stats,
@@ -946,15 +1057,9 @@ def export_dataset(
             "rows_per_second": round(total / generation_elapsed),
             "quality": quality_report,
             "timings": generator.measurements,
+            **({"training_files": training_files} if training_files else {}),
             "files": [{"name": f.name, "bytes": f.stat().st_size} for f in files],
-            "notes": [
-                "All rows are synthetic; review generated content before training.",
-                "Rules reproduce with the same schema, seed, batch grid and dependencies.",
-                "Workers and shard size do not change rule rows; concatenate by part number.",
-                "Splits use source-row shard boundaries; some split shards can be empty.",
-                "PostgreSQL: psql -f load.sql; decompress .sql.gz shards first.",
-                "BSON is a document stream, not a mongodump archive; decimals are floats.",
-            ],
+            "notes": manifest_notes,
         }
         manifest_path = output_dir / "manifest.json"
         _write_metadata(

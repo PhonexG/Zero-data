@@ -39,6 +39,11 @@ RECORD_FIELDS = {
     "provenance": "json",
     "messages": "json",
 }
+PROFILE_EXTRA_FIELDS: dict[str, dict[str, str]] = {
+    "alpaca": {"instruction": "string", "input": "string", "output": "string"},
+    "sharegpt": {"conversations": "json"},
+    "dpo": {"chosen": "string", "rejected": "string"},
+}
 
 
 def capacity(slot: dict) -> int:
@@ -323,15 +328,26 @@ class ScenarioPlan:
 
 
 def generated_fields(profile: dict | None = None) -> list[dict]:
-    names = (profile or {}).get("field_names", {})
+    prof = profile or {}
+    names = prof.get("field_names", {})
+    kind = prof.get("kind", "messages")
+    fields_spec = {**RECORD_FIELDS, **PROFILE_EXTRA_FIELDS.get(kind, {})}
     return [
         {
             "name": names.get(name, name),
-            "type": kind,
+            "type": ftype,
             "generator": "constant",
-            "params": {"value": {} if kind == "json" else 0 if kind == "integer" else ""},
+            "params": {
+                "value": []
+                if name == "conversations"
+                else {}
+                if ftype == "json"
+                else 0
+                if ftype == "integer"
+                else ""
+            },
             "primary_key": False,
             "edge_cases": {},
         }
-        for name, kind in RECORD_FIELDS.items()
+        for name, ftype in fields_spec.items()
     ]
